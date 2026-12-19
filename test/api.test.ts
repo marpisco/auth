@@ -65,6 +65,25 @@ describe("API keys", () => {
   });
 });
 
+describe("M10 last use", () => {
+  it("is written only for an accepted key, and at most once an hour", async () => {
+    const user = await seedUser(); const { key: userKey } = await createApiKey(env.DB, { ownerId: user.id, label: "x" });
+    expect((await api(userKey, "GET", "/users")).status).toBe(403);
+    expect(await env.DB.prepare("SELECT last_used_at FROM api_keys WHERE owner_id = ?").bind(user.id).first("last_used_at")).toBeNull();
+    const { admin, key } = await adminKey();
+    const lastUsed = () => env.DB.prepare("SELECT last_used_at FROM api_keys WHERE owner_id = ?").bind(admin.id).first<number>("last_used_at");
+    await api(key, "GET", "/users");
+    const first = await lastUsed();
+    expect(first).not.toBeNull();
+    await env.DB.prepare("UPDATE api_keys SET last_used_at = last_used_at - 600 WHERE owner_id = ?").bind(admin.id).run();
+    await api(key, "GET", "/users");
+    expect(await lastUsed()).toBe(first! - 600);
+    await env.DB.prepare("UPDATE api_keys SET last_used_at = last_used_at - 4000 WHERE owner_id = ?").bind(admin.id).run();
+    await api(key, "GET", "/users");
+    expect(await lastUsed()).toBeGreaterThanOrEqual(first!);
+  });
+});
+
 describe("M5 audit details", () => {
   it("user.create records the admin flag", async () => {
     const { key } = await adminKey();

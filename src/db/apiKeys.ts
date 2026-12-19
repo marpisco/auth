@@ -64,14 +64,19 @@ export async function createApiKey(db: D1Database, input: { ownerId: string; lab
   return { key, apiKey };
 }
 
-/** The live (not revoked) key with this value, after recording its use. */
-export async function useApiKey(db: D1Database, key: string, now: number): Promise<ApiKey | null> {
+/** The live (not revoked) key with this value. Doesn't record the use: see touchApiKey. */
+export async function findApiKey(db: D1Database, key: string): Promise<ApiKey | null> {
   if (!key.startsWith(API_KEY_PREFIX)) return null;
-  const r = await db
-    .prepare("UPDATE api_keys SET last_used_at = ? WHERE key_hash = ? AND revoked_at IS NULL RETURNING *")
-    .bind(now, await hashToken(key))
-    .first<ApiKeyRow>();
+  const r = await db.prepare("SELECT * FROM api_keys WHERE key_hash = ? AND revoked_at IS NULL").bind(await hashToken(key)).first<ApiKeyRow>();
   return r ? toApiKey(r) : null;
+}
+
+const TOUCH_EVERY_S = 3600;
+
+/** Records a use of an accepted key, at most once an hour. */
+export async function touchApiKey(db: D1Database, apiKey: ApiKey, now: number): Promise<void> {
+  if (apiKey.lastUsedAt !== null && now - apiKey.lastUsedAt < TOUCH_EVERY_S) return;
+  await db.prepare("UPDATE api_keys SET last_used_at = ? WHERE id = ?").bind(now, apiKey.id).run();
 }
 
 export async function listApiKeys(db: D1Database): Promise<(ApiKey & { ownerEmail: string })[]> {

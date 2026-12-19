@@ -1,4 +1,4 @@
-import { API_KEY_PREFIX, useApiKey } from "../db/apiKeys";
+import { API_KEY_PREFIX, findApiKey, touchApiKey } from "../db/apiKeys";
 import { getClient } from "../db/clients";
 import { MCP_SCOPE } from "../oidc/access";
 import { verifyOwnJwt } from "../oidc/keys";
@@ -26,10 +26,11 @@ export function forbidden(): Response {
 /** API keys ("ak_…") of active admins. */
 export async function authenticateApiKey(env: Env, request: Request, challenge?: string): Promise<BearerResult> {
   const token = bearerToken(request);
-  const key = token ? await useApiKey(env.DB, token, nowS()) : null;
+  const key = token ? await findApiKey(env.DB, token) : null;
   if (!key) return { ok: false, response: unauthorized(challenge) };
   const user = await getUser(env.DB, key.ownerId);
   if (!user || user.disabled || !user.isAdmin) return { ok: false, response: forbidden() };
+  await touchApiKey(env.DB, key, nowS());
   return { ok: true, actor: { userId: user.id, via: `api-key:${key.id}` }, user };
 }
 
