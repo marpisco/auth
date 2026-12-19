@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearPassword, getPasswordHash, getUser, setPassword, setPasswordAllowed } from "../src/db/users";
 import { DUMMY_PHC, hashPassword, passwordHasher, verifyPassword } from "../src/lib/password";
 import { TestBrowser } from "./helpers/browser";
+import { expectLimited } from "./helpers/limits";
 import { seedUser, signIn } from "./helpers/seed";
 
 const PW = "correct horse battery staple";
@@ -95,8 +96,8 @@ describe("sign-in with a password", () => {
     const verify = vi.spyOn(passwordHasher, "verify").mockResolvedValue(false);
     const ip = freshIp();
     const statuses: number[] = [];
-    for (let i = 0; i < 6; i++) statuses.push((await signInPassword(new TestBrowser(), `nobody-${i}`, "x", ip)).status);
-    expect(statuses).toEqual([401, 401, 401, 401, 401, 429]);
+    for (let i = 0; i < 11 && !statuses.includes(429); i++) statuses.push((await signInPassword(new TestBrowser(), `nobody-${i}`, "x", ip)).status);
+    expectLimited(statuses, 5);
     verify.mockClear();
     expect((await signInPassword(new TestBrowser(), "nobody", "x", ip)).status).toBe(429);
     expect(verify).not.toHaveBeenCalled();
@@ -105,9 +106,8 @@ describe("sign-in with a password", () => {
   it("rate limit per account: 20 a minute across IPs, then 429", async () => {
     vi.spyOn(passwordHasher, "verify").mockResolvedValue(false);
     const statuses: number[] = [];
-    for (let i = 0; i < 21; i++) statuses.push((await signInPassword(new TestBrowser(), "Target-Account", "x")).status);
-    expect(statuses.slice(0, 20).every((s) => s === 401)).toBe(true);
-    expect(statuses[20]).toBe(429);
+    for (let i = 0; i < 41 && !statuses.includes(429); i++) statuses.push((await signInPassword(new TestBrowser(), "Target-Account", "x")).status);
+    expectLimited(statuses, 20);
   }, 120000);
 });
 
@@ -199,9 +199,8 @@ describe("M1 account limiter keys", () => {
     const u = await passwordUser();
     const fast = vi.spyOn(passwordHasher, "verify").mockResolvedValue(false);
     const statuses: number[] = [];
-    for (let i = 0; i < 21; i++) statuses.push((await signInPassword(new TestBrowser(), i % 2 ? u.email : u.username, "x")).status);
-    expect(statuses.slice(0, 20).every((s) => s === 401)).toBe(true);
-    expect(statuses[20]).toBe(429);
+    for (let i = 0; i < 41 && !statuses.includes(429); i++) statuses.push((await signInPassword(new TestBrowser(), i % 2 ? u.email : u.username, "x")).status);
+    expectLimited(statuses, 20);
     fast.mockRestore();
     const b = new TestBrowser(); await signIn(b, u);
     const next = "a brand new long passphrase";

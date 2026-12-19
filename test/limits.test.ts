@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ipBucket } from "../src/lib/ip";
 import { Argon2BusyError, MAX_ARGON2_JOBS, passwordHasher, withArgon2Lock } from "../src/lib/password";
 import { TestBrowser } from "./helpers/browser";
+import { expectLimited } from "./helpers/limits";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -19,24 +20,24 @@ describe("I3 IP buckets", () => {
   it("addresses in one IPv6 /64 share the per-IP password limit", async () => {
     vi.spyOn(passwordHasher, "verify").mockResolvedValue(false);
     const statuses: number[] = [];
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 11 && !statuses.includes(429); i++) {
       const r = await new TestBrowser().postJson("/signin/password", { user: `nobody-${i}`, password: "x" }, {
         headers: { "CF-Connecting-IP": `2001:db8:77:1::${i + 1}` },
       });
       statuses.push(r.status);
     }
-    expect(statuses).toEqual([401, 401, 401, 401, 401, 429]);
+    expectLimited(statuses, 5);
   }, 60000);
 });
 
 describe("M3 /signin/start limit", () => {
   it("is rate-limited per IP too", async () => {
     const statuses: number[] = [];
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 11 && !statuses.includes(429); i++) {
       const r = await new TestBrowser().postJson("/signin/start", { user: `n${i}` }, { headers: { "CF-Connecting-IP": "198.51.100.200" } });
       statuses.push(r.status);
     }
-    expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
+    expectLimited(statuses, 5);
   });
 });
 
