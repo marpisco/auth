@@ -1,5 +1,6 @@
 import { API_KEY_PREFIX, useApiKey } from "../db/apiKeys";
 import { getClient } from "../db/clients";
+import { MCP_SCOPE } from "../oidc/access";
 import { verifyOwnJwt } from "../oidc/keys";
 import type { Actor } from "../db/audit";
 import { getUser, type User } from "../db/users";
@@ -44,7 +45,9 @@ export async function authenticateMcp(env: Env, request: Request): Promise<Beare
   const payload = await verifyOwnJwt(env, token, { typ: "at+jwt" });
   const clientId = typeof payload?.client_id === "string" ? payload.client_id : null;
   const client = clientId ? await getClient(env.DB, clientId) : null;
-  if (!payload?.sub || !client?.mcp) return { ok: false, response: unauthorized(challenge) };
+  const scopes = typeof payload?.scope === "string" ? payload.scope.split(" ") : [];
+  // Both: the app is an MCP client, and the token was granted the mcp scope (only MCP clients can get it).
+  if (!payload?.sub || !client?.mcp || !scopes.includes(MCP_SCOPE)) return { ok: false, response: unauthorized(challenge) };
   const user = await getUser(env.DB, payload.sub);
   if (!user || user.disabled || !user.isAdmin) return { ok: false, response: forbidden() };
   return { ok: true, actor: { userId: user.id, via: `oauth:${client.id}` }, user };

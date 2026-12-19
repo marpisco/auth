@@ -141,6 +141,29 @@ describe("MCP endpoint", () => {
       expect(t.access_token).toBeTruthy(); expect(t.id_token).toBeUndefined(); expect(t.scope).toBe("mcp");
       expect((await mcp(t.access_token, "tools/list")).status).toBe(200);
     });
+    it("M4: an MCP client's token without the mcp scope is refused on /mcp", async () => {
+      const { client, secret } = await mcpClient();
+      const b = new TestBrowser(); await signIn(b, await seedUser({ admin: true }));
+      const { verifier, challenge } = await newPkce();
+      const q = new URLSearchParams({
+        response_type: "code", client_id: "claude", redirect_uri: client.redirectUris[0], state: "s", nonce: "n",
+        code_challenge: challenge, code_challenge_method: "S256", scope: "openid email",
+      });
+      const code = new URL((await b.get(`/oauth2/authorize?${q}`)).headers.get("location")!).searchParams.get("code")!;
+      const t = await (await exchange({ code, client, secret, verifier, redirectUri: client.redirectUris[0] })).json<Record<string, string>>();
+      expect(t.scope).toBe("openid email");
+      expect((await mcp(t.access_token, "tools/list")).status).toBe(401);
+    });
+    it("M4: a normal app can't be given the mcp scope", async () => {
+      const g = await createGroup(env.DB, { name: "ss" });
+      const { client } = await createClient(env.DB, { id: "ss", name: "ss", redirectUris: ["https://ss.nvld.dev/auth/callback"], postLogoutRedirectUris: [], allowedGroupId: g.id });
+      const b = new TestBrowser(); await signIn(b, await seedUser({ admin: true, groups: ["ss"] }));
+      const q = new URLSearchParams({
+        response_type: "code", client_id: "ss", redirect_uri: client.redirectUris[0], state: "s", nonce: "n",
+        code_challenge: (await newPkce()).challenge, code_challenge_method: "S256", scope: "openid mcp",
+      });
+      expect(new URL((await b.get(`/oauth2/authorize?${q}`)).headers.get("location")!).searchParams.get("error")).toBe("invalid_scope");
+    });
     it("a non-admin is refused at authorize", async () => {
       await mcpClient();
       const b = new TestBrowser(); await signIn(b, await seedUser());
