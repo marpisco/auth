@@ -28,8 +28,8 @@ const session = async (userId: string, token: string, ua: string) =>
 await d1Execute(
   [
     ...["auth_codes", "clients", "webauthn_challenges", "sessions", "setup_links", "passkeys", "memberships", "groups", "users"].map((t) => `DELETE FROM ${t}`),
-    `INSERT INTO users (id, email, name, is_admin, disabled, created_at) VALUES (${s(admin)}, 'admin@example.test', 'Admin Example', 1, 0, ${now - 30 * day})`,
-    `INSERT INTO users (id, email, name, is_admin, disabled, created_at) VALUES (${s(user)}, 'user@example.test', 'User Example', 0, 0, ${now - 10 * day})`,
+    `INSERT INTO users (id, email, username, name, is_admin, disabled, created_at) VALUES (${s(admin)}, 'admin@example.test', 'admin', 'Admin Example', 1, 0, ${now - 30 * day})`,
+    `INSERT INTO users (id, email, username, name, is_admin, disabled, created_at) VALUES (${s(user)}, 'user@example.test', 'user', 'User Example', 0, 0, ${now - 10 * day})`,
     `INSERT INTO groups (id, name, description, created_at) VALUES (${s(ss)}, 'ss', 'screenshot dashboard', ${now - 30 * day})`,
     `INSERT INTO groups (id, name, description, created_at) VALUES (${s(family)}, 'family', 'home apps', ${now - 20 * day})`,
     `INSERT INTO memberships (user_id, group_id, created_at) VALUES (${s(admin)}, ${s(ss)}, ${now - 30 * day})`,

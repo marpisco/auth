@@ -1,7 +1,7 @@
 // SQL for `wrangler d1 execute --command`, which takes no bind parameters: every value goes through
 // sqlString (strings) or int (numbers).
 import { SETUP_LINK_TTL_S } from "../../src/config";
-import { normalizeEmail } from "../../src/db/users";
+import { normalizeEmail, usernameFromEmail } from "../../src/db/users";
 
 export function sqlString(value: string): string {
   if (value.includes("\0")) throw new Error("NUL byte in SQL value");
@@ -27,8 +27,8 @@ export function bootstrapAdminStatements(input: {
   userId: string; email: string; name: string; linkId: string; tokenHash: string; now: number;
 }): string[] {
   return [
-    `INSERT INTO users (id, email, name, is_admin, disabled, created_at) ` +
-      `SELECT ${sqlString(input.userId)}, ${sqlString(normalizeEmail(input.email))}, ${sqlString(input.name.trim())}, 1, 0, ${int(input.now)} ` +
+    `INSERT INTO users (id, email, username, name, is_admin, disabled, created_at) ` +
+      `SELECT ${sqlString(input.userId)}, ${sqlString(normalizeEmail(input.email))}, ${sqlString(usernameFromEmail(input.email))}, ${sqlString(input.name.trim())}, 1, 0, ${int(input.now)} ` +
       `WHERE NOT EXISTS (SELECT 1 FROM users WHERE is_admin = 1)`,
     ...setupLinkStatements(input),
   ];

@@ -1,7 +1,10 @@
 import { button, escapeHtml, field, notice, table, section } from "@marpisco/design";
 import { deleteSessionsForUser } from "../../db/sessions";
 import { createSetupLink, setupUrl } from "../../db/setupLinks";
-import { createUser, DuplicateEmailError, getUser, listUsers, setUserFlags, type User } from "../../db/users";
+import {
+  createUser, DuplicateEmailError, DuplicateUsernameError, getUser, InvalidUsernameError, listUsers, setUserFlags, updateUser,
+  type User,
+} from "../../db/users";
 import { readForm } from "../../lib/body";
 import { redirect } from "../../lib/http";
 import type { Ctx, Route } from "../../lib/router";
@@ -16,6 +19,9 @@ const NOTICES: NoticeMap = {
   "invalid-user": { kind: "error", text: "enter a valid email and a name." },
   self: { kind: "error", text: "you can't disable or remove admin from your own account." },
   updated: { kind: "success", text: "user updated." },
+  "duplicate-username": { kind: "error", text: "that username is taken." },
+  "invalid-username": { kind: "error", text: "usernames use a-z, 0-9, ., _ and -, up to 32 characters." },
+  "invalid-name": { kind: "error", text: "enter a name, up to 100 characters." },
 };
 
 const EMAIL = /^[^\s@]+@[^\s@]+$/;
@@ -42,7 +48,7 @@ async function list(c: Ctx): Promise<Response> {
     ]);
     const role = [u.isAdmin ? "admin" : "user", u.disabled ? "disabled" : "active"].join(", ");
     return [
-      `${escapeHtml(u.email)}${self ? " (you)" : ""}<br><span class="muted">${escapeHtml(u.name)} · since ${formatTime(u.createdAt).slice(0, 10)}</span>`,
+      `<a href="/admin/users/${encodeURIComponent(u.id)}">${escapeHtml(u.username)}</a>${self ? " (you)" : ""}<br><span class="muted">${escapeHtml(u.email)} · ${escapeHtml(u.name)} · since ${formatTime(u.createdAt).slice(0, 10)}</span>`,
       u.disabled ? `<span class="muted">${role}</span>` : role,
       actions,
     ];
@@ -51,6 +57,7 @@ async function list(c: Ctx): Promise<Response> {
     `<form method="post" action="/admin/users">${csrfField(c.csrf)}` +
     field({ label: "email", name: "email", type: "email", required: true, autocomplete: "off" }) +
     field({ label: "name", name: "name", required: true, autocomplete: "off" }) +
+    field({ label: "username", name: "username", autocomplete: "off", hint: "optional; a-z, 0-9, ., _ and -. empty: the email's first part" }) +
     checkboxField({ label: "admin", name: "admin" }) +
     `<p>${button({ label: "create user and setup link", type: "submit", variant: "primary" })}</p></form>`;
   const body =
@@ -66,13 +73,49 @@ async function create(c: Ctx): Promise<Response> {
   if (!EMAIL.test(email) || email.length > 254 || !name || name.length > 100) return redirect("/admin/users?notice=invalid-user");
   let user: User;
   try {
-    user = await createUser(c.env.DB, { email, name, isAdmin: form.get("admin") === "1" });
+    user = await createUser(c.env.DB, { email, name, isAdmin: form.get("admin") === "1", username: form.get("username") ?? undefined });
   } catch (err) {
     if (err instanceof DuplicateEmailError) return redirect("/admin/users?notice=duplicate-email");
+    if (err instanceof DuplicateUsernameError) return redirect("/admin/users?notice=duplicate-username");
+    if (err instanceof InvalidUsernameError) return redirect("/admin/users?notice=invalid-username");
     throw err;
   }
   const { token } = await createSetupLink(c.env.DB, user.id, c.session!.userId);
   return oneTimeLink(c, user, setupUrl(c.env.ISSUER, token));
+}
+
+async function detail(c: Ctx): Promise<Response> {
+  const user = await getUser(c.env.DB, c.params.id);
+  if (!user) return errorPage(c, 404, "not found", "that user doesn't exist.");
+  const base = `/admin/users/${encodeURIComponent(user.id)}`;
+  const info =
+    `<p><span class="muted">email</span> ${escapeHtml(user.email)}</p>` +
+    `<p><span class="muted">role</span> ${user.isAdmin ? "admin" : "user"}, ${user.disabled ? "disabled" : "active"}</p>` +
+    `<p><span class="muted">since</span> ${formatTime(user.createdAt)}</p>`;
+  const edit =
+    `<form method="post" action="${base}">${csrfField(c.csrf)}` +
+    field({ label: "username", name: "username", value: user.username, required: true, autocomplete: "off" }) +
+    field({ label: "name", name: "name", value: user.name, required: true, autocomplete: "off" }) +
+    `<p>${button({ label: "save", type: "submit", variant: "primary" })}</p></form>`;
+  const body = section({ command: `id ${user.username}`, html: info }) + section({ command: "usermod", html: edit });
+  return adminPage(c, { title: `user ${user.username}`, section: "users", body, notices: NOTICES });
+}
+
+async function update(c: Ctx): Promise<Response> {
+  const user = await getUser(c.env.DB, c.params.id);
+  if (!user) return errorPage(c, 404, "not found", "that user doesn't exist.");
+  const base = `/admin/users/${encodeURIComponent(user.id)}`;
+  const form = await readForm(c.request);
+  const name = (form.get("name") ?? "").trim();
+  if (!name || name.length > 100) return redirect(`${base}?notice=invalid-name`);
+  try {
+    await updateUser(c.env.DB, user.id, { username: form.get("username") ?? "", name });
+  } catch (err) {
+    if (err instanceof DuplicateUsernameError) return redirect(`${base}?notice=duplicate-username`);
+    if (err instanceof InvalidUsernameError) return redirect(`${base}?notice=invalid-username`);
+    throw err;
+  }
+  return redirect(`${base}?notice=updated`);
 }
 
 function flagAction(flag: "disable" | "enable" | "admin" | "unadmin"): Route["handler"] {
@@ -103,6 +146,8 @@ async function newSetupLink(c: Ctx): Promise<Response> {
 export const adminUserRoutes: Route[] = [
   { method: "GET", path: "/admin/users", auth: "admin", handler: list },
   { method: "POST", path: "/admin/users", auth: "admin", handler: create },
+  { method: "GET", path: "/admin/users/:id", auth: "admin", handler: detail },
+  { method: "POST", path: "/admin/users/:id", auth: "admin", handler: update },
   { method: "POST", path: "/admin/users/:id/disable", auth: "admin", handler: flagAction("disable") },
   { method: "POST", path: "/admin/users/:id/enable", auth: "admin", handler: flagAction("enable") },
   { method: "POST", path: "/admin/users/:id/admin", auth: "admin", handler: flagAction("admin") },
