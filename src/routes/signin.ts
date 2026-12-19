@@ -48,7 +48,7 @@ async function page(c: Ctx): Promise<Response> {
     `<h1 class="sr-only">sign in</h1><div class="ssh">` +
     `<div data-ssh-log aria-live="polite"></div>` +
     `<form class="ssh-line" data-passkey-form data-start="/signin/start">${prompt}<input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}"></form>` +
-    `<form class="ssh-line" data-ssh-password="/signin/password" hidden><p><label class="ssh-pass-label" for="ssh-pass"></label> ` +
+    `<form class="ssh-line" data-ssh-password="/signin/password" method="post" action="/signin/password" hidden><p><label class="ssh-pass-label" for="ssh-pass"></label> ` +
     `<input id="ssh-pass" class="ssh-user ssh-pass" type="password" name="password" autocomplete="current-password" size="1"><span class="ssh-cursor" aria-hidden="true"></span></p></form>` +
     `<p class="ssh-actions"><button class="d-btn d-btn--primary" type="button" data-passkey="get" data-options="/signin/options" data-verify="/signin/verify">use passkey</button></p>` +
     `<p class="ssh-comment"># no passkey yet? ask Marco for a setup link.</p>` +
