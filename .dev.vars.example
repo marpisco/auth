@@ -1,0 +1,4 @@
+# Local development only. Copy to .dev.vars (git-ignored).
+ISSUER="http://localhost:18788"
+RP_ID="localhost"
+SIGNING_KEY="<paste the output of: bun scripts/generate-signing-key.ts>"
