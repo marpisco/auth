@@ -1,6 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="640" height="146" viewBox="0 0 640 146" role="img" aria-label="auth: Sign-in for marpisco apps: passkeys and OIDC on Cloudflare Workers">
-<rect width="640" height="146" fill="#0b0d0c"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="888" height="122" viewBox="0 0 888 122" role="img" aria-label="auth: Sign-in for marpisco apps: passkeys and OIDC on Cloudflare Workers">
+<rect width="888" height="122" fill="#0b0d0c"/>
 <text x="24" y="60" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="36" font-weight="700" fill="#f0f3f0"><tspan fill="#7ee787">$ </tspan>auth</text>
-<text x="24" y="94" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" fill="#9aa39a"><tspan fill="#8fb8ff"># </tspan>Sign-in for marpisco apps: passkeys and OIDC on Cloudflare</text>
-<text x="24" y="118" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" fill="#9aa39a">Workers</text>
+<text x="24" y="94" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" fill="#9aa39a"><tspan fill="#8fb8ff"># </tspan>Sign-in for marpisco apps: passkeys and OIDC on Cloudflare Workers</text>
 </svg>

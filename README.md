@@ -1,4 +1,4 @@
-<picture><source media="(max-width: 767px)" srcset=".github/banner-narrow.svg"><img src=".github/banner.svg" alt="auth banner"></picture>
+<picture><source media="(max-width: 767px)" srcset=".github/banner-narrow.svg"><img src=".github/banner.svg" alt="auth banner" width="100%"></picture>
 
 # auth
 
