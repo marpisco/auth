@@ -9,7 +9,7 @@ and hands over a setup link that registers a passkey.
 
 [![CI](https://github.com/marpisco/auth/actions/workflows/ci.yml/badge.svg)](https://github.com/marpisco/auth/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/github/license/marpisco/auth)](LICENSE)
-[![Live](https://img.shields.io/badge/live-auth.marcopisco.com-7ee787)](https://auth.marcopisco.com)
+[![Live](https://img.shields.io/badge/live-auth.marcopisco.com-7ee787)](https://auth.marcopisco.com)<br>
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/marpisco/auth)
 
 ## Local development
