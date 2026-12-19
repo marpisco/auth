@@ -17,6 +17,7 @@ describe("I3 IP buckets", () => {
   ])("%s → %s", (ip, bucket) => expect(ipBucket(ip)).toBe(bucket));
 
   it("addresses in one IPv6 /64 share the per-IP password limit", async () => {
+    vi.spyOn(passwordHasher, "verify").mockResolvedValue(false);
     const statuses: number[] = [];
     for (let i = 0; i < 6; i++) {
       const r = await new TestBrowser().postJson("/signin/password", { user: `nobody-${i}`, password: "x" }, {

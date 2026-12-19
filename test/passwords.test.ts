@@ -91,16 +91,19 @@ describe("sign-in with a password", () => {
   });
 
   it("rate limit per IP: 5 a minute, then 429 without checking the password", async () => {
+    // Hashing is stubbed so the attempts fit well inside one limiter window however slow argon2 runs.
+    const verify = vi.spyOn(passwordHasher, "verify").mockResolvedValue(false);
     const ip = freshIp();
     const statuses: number[] = [];
     for (let i = 0; i < 6; i++) statuses.push((await signInPassword(new TestBrowser(), `nobody-${i}`, "x", ip)).status);
     expect(statuses).toEqual([401, 401, 401, 401, 401, 429]);
-    const verify = vi.spyOn(passwordHasher, "verify");
+    verify.mockClear();
     expect((await signInPassword(new TestBrowser(), "nobody", "x", ip)).status).toBe(429);
     expect(verify).not.toHaveBeenCalled();
   }, 60000);
 
   it("rate limit per account: 20 a minute across IPs, then 429", async () => {
+    vi.spyOn(passwordHasher, "verify").mockResolvedValue(false);
     const statuses: number[] = [];
     for (let i = 0; i < 21; i++) statuses.push((await signInPassword(new TestBrowser(), "Target-Account", "x")).status);
     expect(statuses.slice(0, 20).every((s) => s === 401)).toBe(true);
@@ -194,10 +197,12 @@ describe("I2 one lookup", () => {
 describe("M1 account limiter keys", () => {
   it("username and email share one per-user limit; a locked sign-in doesn't lock the owner's own password change", async () => {
     const u = await passwordUser();
+    const fast = vi.spyOn(passwordHasher, "verify").mockResolvedValue(false);
     const statuses: number[] = [];
     for (let i = 0; i < 21; i++) statuses.push((await signInPassword(new TestBrowser(), i % 2 ? u.email : u.username, "x")).status);
     expect(statuses.slice(0, 20).every((s) => s === 401)).toBe(true);
     expect(statuses[20]).toBe(429);
+    fast.mockRestore();
     const b = new TestBrowser(); await signIn(b, u);
     const next = "a brand new long passphrase";
     expect((await b.postForm("/account/password", { current: PW, password: next, confirm: next })).headers.get("location")).toBe("/account?notice=password-set");
