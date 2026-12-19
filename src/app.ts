@@ -15,6 +15,7 @@ import { adminUserRoutes } from "./routes/admin/users";
 import { homeRoutes } from "./routes/home";
 import { setupRoutes } from "./routes/setup";
 import { signinRoutes } from "./routes/signin";
+import { discoveryRoutes } from "./oidc/discovery";
 import { errorPage } from "./views/layout";
 
 const routes: Route[] = [
@@ -27,6 +28,7 @@ const routes: Route[] = [
   ...adminClientRoutes,
   ...adminSetupLinkRoutes,
   ...adminSessionRoutes,
+  ...discoveryRoutes,
 ];
 
 async function submittedCsrf(request: Request): Promise<string | null> {
@@ -75,7 +77,8 @@ export async function handleRequest(request: Request, env: Env, exec: ExecutionC
     console.error(JSON.stringify({ message: err instanceof Error ? err.message : "error", path: url.pathname }));
     res = errorPage(c, 500, "something went wrong", "try again in a moment.");
   }
-  if (!csrfCookie) {
+  // Publicly cached answers (discovery, JWKS) must never carry a cookie.
+  if (!csrfCookie && !(res.headers.get("Cache-Control") ?? "").startsWith("public")) {
     res = new Response(res.body, res);
     res.headers.append("Set-Cookie", serializeCookie(COOKIES.csrf, csrf, SESSION_TTL_S));
   }
