@@ -160,3 +160,14 @@ describe("admin and account", () => {
     await clearPassword(env.DB, u.id);
   }, 60000);
 });
+
+describe("review fixes", () => {
+  it("I1: setting or changing the password ends the user's other sessions, keeps this one", async () => {
+    const u = await passwordUser({ withPassword: false });
+    const b = new TestBrowser(); const sid = await signIn(b, u);
+    const other = new TestBrowser(); const otherSid = await signIn(other, u);
+    expect((await b.postForm("/account/password", { password: PW, confirm: PW })).headers.get("location")).toBe("/account?notice=password-set");
+    expect(await env.DB.prepare("SELECT id FROM sessions WHERE id = ?").bind(otherSid).first()).toBeNull();
+    expect(await env.DB.prepare("SELECT id FROM sessions WHERE id = ?").bind(sid).first()).not.toBeNull();
+  }, 30000);
+});

@@ -22,7 +22,7 @@ const NOTICES: NoticeMap = {
   added: { kind: "success", text: "passkey added." },
   removed: { kind: "success", text: "passkey removed. other devices were signed out." },
   "last-passkey": { kind: "error", text: "you can't remove your only passkey. add another one first." },
-  "password-set": { kind: "success", text: "password saved." },
+  "password-set": { kind: "success", text: "password saved. other devices were signed out." },
   "password-short": { kind: "error", text: "use 12 to 128 characters." },
   "password-mismatch": { kind: "error", text: "the two passwords don't match." },
   "password-wrong": { kind: "error", text: "the current password is wrong." },
@@ -77,6 +77,8 @@ async function changePassword(c: Ctx): Promise<Response> {
     if (!phc || !current || !(await passwordHasher.verify(current, phc))) return redirect("/account?notice=password-wrong");
   }
   await setPassword(c.env.DB, user.id, await passwordHasher.hash(password));
+  // A new password ends every other session (one may belong to whoever knew the old one); this one stays.
+  await deleteOtherSessions(c.env.DB, user.id, c.session!.id);
   return redirect("/account?notice=password-set");
 }
 
