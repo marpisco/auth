@@ -9,7 +9,16 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p scripts",
     "types": "wrangler types --strict-vars=false",
-    "deploy": "wrangler d1 migrations apply auth --remote && wrangler deploy"
+    "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy"
+  },
+  "cloudflare": {
+    "bindings": {
+      "SIGNING_KEY": { "description": "Private ES256 JWK that signs ID and access tokens. Generate one with `bun scripts/generate-signing-key.ts` and keep a copy." },
+      "ISSUER": { "description": "Leave empty to use the Worker's own address. Set it (for example `https://auth.example.com`) once you add a custom domain." },
+      "RP_ID": { "description": "Passkey domain. Leave empty to use the issuer's host. Passkeys stay tied to it, so set it before users register." },
+      "SITE_NAME": { "description": "Host shown in the ssh-style sign-in prompt. Leave empty to use the issuer's host." },
+      "ADMIN_CONTACT": { "description": "Who users ask for a setup link or access, as in \"ask the admin\". Leave empty for \"the admin\"." }
+    }
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.13.0",

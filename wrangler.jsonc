@@ -1,18 +1,21 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
+  // Top level: a template that deploys on any account (the Deploy to Cloudflare button and `bun run deploy`).
+  // It runs on *.workers.dev and the D1 database is created on the first deploy. Marco's instance is env.production.
   "name": "auth",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-19",
   "compatibility_flags": ["nodejs_compat"],
-  "workers_dev": false,
+  "workers_dev": true,
+  // Preview URLs stay off: each one would be another origin, so another issuer.
   "preview_urls": false,
-  "routes": [{ "pattern": "auth.marcopisco.com", "custom_domain": true }],
   "build": { "command": "bun run build" },
   "assets": { "directory": "./public" },
-  "d1_databases": [
-    { "binding": "DB", "database_name": "auth", "database_id": "d0152db7-3369-4d35-b09a-dd52a403c449", "migrations_dir": "migrations" }
-  ],
-  "vars": { "ISSUER": "https://auth.marcopisco.com", "RP_ID": "auth.marcopisco.com" },
+  // No database_id: wrangler creates the database on the first deploy (automatic provisioning).
+  "d1_databases": [{ "binding": "DB", "database_name": "auth", "migrations_dir": "migrations" }],
+  // Empty means: ISSUER is the Worker's own https origin, RP_ID and SITE_NAME its host, ADMIN_CONTACT "the admin".
+  // Set ISSUER and RP_ID once you add a custom domain (README "Make it yours").
+  "vars": { "ISSUER": "", "RP_ID": "", "SITE_NAME": "", "ADMIN_CONTACT": "" },
   "secrets": { "required": ["SIGNING_KEY"] },
   "triggers": { "crons": ["17 3 * * *"] },
   // Passkey verify + one ES256 signature + a few D1 calls, and argon2id (m=64 MiB, t=3) for password sign-ins.
@@ -32,5 +35,28 @@
   "upload_source_maps": true,
   // Local dev: Windows reserves 8787. Without dev.host, wrangler rewrites the request URL and Origin
   // to the custom domain, which breaks the Origin check and WebAuthn on localhost.
-  "dev": { "ip": "127.0.0.1", "port": 18788, "host": "localhost:18788", "upstream_protocol": "http" }
+  "dev": { "ip": "127.0.0.1", "port": 18788, "host": "localhost:18788", "upstream_protocol": "http" },
+  "env": {
+    // Marco's live instance: deploy and migrate with --env production. vars, secrets, bindings and rate limits are
+    // not inherited from the top level, so they are repeated here.
+    "production": {
+      "name": "auth",
+      "workers_dev": false,
+      "routes": [{ "pattern": "auth.marcopisco.com", "custom_domain": true }],
+      "d1_databases": [
+        { "binding": "DB", "database_name": "auth", "database_id": "d0152db7-3369-4d35-b09a-dd52a403c449", "migrations_dir": "migrations" }
+      ],
+      "vars": {
+        "ISSUER": "https://auth.marcopisco.com",
+        "RP_ID": "auth.marcopisco.com",
+        "SITE_NAME": "marcopisco.com",
+        "ADMIN_CONTACT": "Marco"
+      },
+      "secrets": { "required": ["SIGNING_KEY"] },
+      "ratelimits": [
+        { "name": "SIGNIN_IP_LIMITER", "namespace_id": "2001", "simple": { "limit": 5, "period": 60 } },
+        { "name": "SIGNIN_ACCOUNT_LIMITER", "namespace_id": "2002", "simple": { "limit": 20, "period": 60 } }
+      ]
+    }
+  }
 }

@@ -1,4 +1,5 @@
-# Local development only. Copy to .dev.vars (git-ignored).
-ISSUER="http://localhost:18788"
-RP_ID="localhost"
-SIGNING_KEY="<paste the output of: bun scripts/generate-signing-key.ts>"
+# Secrets. The Deploy to Cloudflare button asks for each one; for local development copy this file to .dev.vars
+# (git-ignored) and fill it in. Never commit values.
+
+# Private ES256 JWK that signs ID and access tokens: the output of `bun scripts/generate-signing-key.ts`.
+SIGNING_KEY=

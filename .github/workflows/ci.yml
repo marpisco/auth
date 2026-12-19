@@ -19,3 +19,4 @@ jobs:
       - run: bun run typecheck
       - run: bunx vitest run
       - run: bunx wrangler deploy --dry-run
+      - run: bunx wrangler deploy --dry-run --env production
