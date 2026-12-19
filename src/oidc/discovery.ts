@@ -32,11 +32,20 @@ export const discoveryRoutes: Route[] = [
     path: "/.well-known/openid-configuration",
     handler: async (c) => json(discoveryDocument(c.env.ISSUER), { headers: PUBLIC_HOUR }),
   },
-  // RFC 8414: OAuth clients (MCP) look here before the OpenID path; same document.
+  // RFC 8414: OAuth clients (MCP) look here before the OpenID path. Same document plus what only MCP clients get:
+  // the mcp scope and refresh tokens.
   {
     method: "GET",
     path: "/.well-known/oauth-authorization-server",
-    handler: async (c) => json(discoveryDocument(c.env.ISSUER), { headers: PUBLIC_HOUR }),
+    handler: async (c) =>
+      json(
+        {
+          ...discoveryDocument(c.env.ISSUER),
+          scopes_supported: [...SCOPES, MCP_SCOPE],
+          grant_types_supported: ["authorization_code", "refresh_token"],
+        },
+        { headers: PUBLIC_HOUR },
+      ),
   },
   // RFC 9728: what /mcp is and which server issues tokens for it.
   ...["/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp"].map((path) => ({

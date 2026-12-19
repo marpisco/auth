@@ -31,7 +31,7 @@ const session = async (userId: string, token: string, ua: string) =>
 
 await d1Execute(
   [
-    ...["audit_log", "api_keys", "auth_codes", "clients", "webauthn_challenges", "sessions", "setup_links", "passkeys", "memberships", "groups", "users"].map((t) => `DELETE FROM ${t}`),
+    ...["refresh_tokens", "audit_log", "api_keys", "auth_codes", "clients", "webauthn_challenges", "sessions", "setup_links", "passkeys", "memberships", "groups", "users"].map((t) => `DELETE FROM ${t}`),
     `INSERT INTO users (id, email, username, name, is_admin, disabled, password_allowed, created_at) VALUES (${s(admin)}, 'admin@example.test', 'admin', 'Admin Example', 1, 0, 1, ${now - 30 * day})`,
     `INSERT INTO users (id, email, username, name, is_admin, disabled, password_allowed, password_hash, created_at) VALUES (${s(user)}, 'user@example.test', 'user', 'User Example', 0, 0, 1, ${s(DEV_PASSWORD_PHC)}, ${now - 10 * day})`,
     `INSERT INTO groups (id, name, description, created_at) VALUES (${s(ss)}, 'ss', 'screenshot dashboard', ${now - 30 * day})`,

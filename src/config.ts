@@ -4,6 +4,7 @@ export const SETUP_LINK_TTL_S = 604_800; // 7 days
 export const CODE_TTL_S = 60;
 export const TOKEN_TTL_S = 3_600;
 export const CHALLENGE_TTL_S = 300;
+export const REFRESH_TTL_S = 2_592_000; // 30 days, MCP clients only
 
 export const SCOPES = ["openid", "email", "profile", "groups"] as const;
 
