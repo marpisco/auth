@@ -73,7 +73,7 @@ async function token(c: Ctx): Promise<Response> {
   if (!code || !redirectUri || !verifier || !isValidVerifier(verifier)) return tokenError("invalid_request");
 
   // The code is spent from here on, even if a later check fails.
-  const row = await consumeAuthCode(db, code, nowS());
+  const row = await consumeAuthCode(db, code, client.id, nowS());
   if (!row) return tokenError("invalid_grant");
   if (row.client_id !== client.id || row.redirect_uri !== redirectUri || !safeEqual(await s256(verifier), row.code_challenge)) {
     return tokenError("invalid_grant");

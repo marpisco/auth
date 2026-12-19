@@ -30,10 +30,13 @@ export async function createAuthCode(
   return code;
 }
 
-/** Single use: marks the code used and returns it, or null when unknown, used or expired. */
-export async function consumeAuthCode(db: D1Database, code: string, now: number): Promise<AuthCodeRow | null> {
+/**
+ * Single use: marks the code used and returns it, or null when unknown, used, expired or issued to another client
+ * (so another client can't burn it).
+ */
+export async function consumeAuthCode(db: D1Database, code: string, clientId: string, now: number): Promise<AuthCodeRow | null> {
   return db
-    .prepare("UPDATE auth_codes SET used_at = ? WHERE code_hash = ? AND used_at IS NULL AND expires_at > ? RETURNING *")
-    .bind(now, await hashToken(code), now)
+    .prepare("UPDATE auth_codes SET used_at = ? WHERE code_hash = ? AND client_id = ? AND used_at IS NULL AND expires_at > ? RETURNING *")
+    .bind(now, await hashToken(code), clientId, now)
     .first<AuthCodeRow>();
 }

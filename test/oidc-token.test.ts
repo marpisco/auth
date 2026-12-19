@@ -72,11 +72,12 @@ it("wrong client secret → 401 invalid_client with WWW-Authenticate for Basic",
   const p = await exchange({ code: c.code, client, secret: "wrong", verifier: c.verifier, redirectUri: c.redirectUri, auth: "post" });
   expect(p.status).toBe(401); expect(p.headers.get("www-authenticate")).toBeNull();
 });
-it("code issued to client A cannot be redeemed by client B", async () => {
-  const { c } = await member();
+it("code issued to client A cannot be redeemed (or burned) by client B", async () => {
+  const { client, secret, c } = await member();
   const other = await seedClient({ id: "other", redirectUris: ["https://ss.nvld.dev/auth/callback"] });
   const r = await exchange({ code: c.code, client: other.client, secret: other.secret, verifier: c.verifier, redirectUri: c.redirectUri });
   expect(r.status).toBe(400); expect(await r.json()).toEqual({ error: "invalid_grant" });
+  expect((await exchange({ code: c.code, client, secret, verifier: c.verifier, redirectUri: c.redirectUri })).status).toBe(200);
 });
 it("both Basic and client_secret in body → invalid_request", async () => {
   const { client, secret, c } = await member();
