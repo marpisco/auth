@@ -17,6 +17,7 @@ import { setupRoutes } from "./routes/setup";
 import { signinRoutes } from "./routes/signin";
 import { authorizeRoutes } from "./oidc/authorize";
 import { discoveryRoutes } from "./oidc/discovery";
+import { logoutRoutes } from "./oidc/logout";
 import { tokenRoutes } from "./oidc/token";
 import { userinfoRoutes } from "./oidc/userinfo";
 import { errorPage } from "./views/layout";
@@ -35,6 +36,7 @@ const routes: Route[] = [
   ...authorizeRoutes,
   ...tokenRoutes,
   ...userinfoRoutes,
+  ...logoutRoutes,
 ];
 
 async function submittedCsrf(request: Request): Promise<string | null> {
