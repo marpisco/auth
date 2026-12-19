@@ -20,8 +20,11 @@
   },
   "dependencies": {
     "@marpisco/design": "github:marpisco/design#v0.2.3",
+    "@modelcontextprotocol/server": "2.4.0",
     "@simplewebauthn/server": "^14",
+    "agents": "0.37.1",
     "argon2-wasm-edge": "^1.0.23",
-    "jose": "^6"
+    "jose": "^6",
+    "zod": "^4"
   }
 }

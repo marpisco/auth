@@ -6,7 +6,7 @@ import { listGroups } from "../../db/groups";
 import { readForm } from "../../lib/body";
 import { redirect } from "../../lib/http";
 import type { Ctx, Route } from "../../lib/router";
-import { adminPage, selectField, textareaField } from "../../views/admin";
+import { adminPage, checkboxField, selectField, textareaField } from "../../views/admin";
 import { type NoticeMap } from "../../views/format";
 import { csrfField, errorPage, postButton } from "../../views/layout";
 
@@ -33,6 +33,7 @@ async function clientForm(c: Ctx, action: string, client: Client | null): Promis
     textareaField({ label: "redirect uris", name: "redirect_uris", value: client?.redirectUris.join("\n"), hint: "one per line, exact match" }) +
     textareaField({ label: "post-logout redirect uris", name: "post_logout_redirect_uris", value: client?.postLogoutRedirectUris.join("\n"), hint: "one per line, optional" }) +
     selectField({ label: "allowed group", name: "group_id", options: groups.map((g) => ({ value: g.id, label: g.name, selected: g.id === client?.allowedGroupId })) }) +
+    checkboxField({ label: "mcp client (admins only; its access tokens open /mcp)", name: "mcp", checked: client?.mcp }) +
     `<p>${button({ label: client ? "save" : "create client", type: "submit", variant: "primary" })}</p></form>`
   );
 }
@@ -71,6 +72,7 @@ async function create(c: Ctx): Promise<Response> {
       redirectUris: lines(form.get("redirect_uris")),
       postLogoutRedirectUris: lines(form.get("post_logout_redirect_uris")),
       allowedGroupId: form.get("group_id") ?? "",
+      mcp: form.get("mcp") === "1",
     });
     return secretPage(c, client, secret);
   } catch (err) {
@@ -104,6 +106,7 @@ async function update(c: Ctx): Promise<Response> {
       redirectUris: lines(form.get("redirect_uris")),
       postLogoutRedirectUris: lines(form.get("post_logout_redirect_uris")),
       allowedGroupId: form.get("group_id") ?? "",
+      mcp: form.get("mcp") === "1",
     });
   } catch (err) {
     if (err instanceof InvalidClientError) return redirect(`${base}?notice=${err.key}`);

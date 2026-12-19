@@ -1,4 +1,6 @@
-import { useApiKey } from "../db/apiKeys";
+import { API_KEY_PREFIX, useApiKey } from "../db/apiKeys";
+import { getClient } from "../db/clients";
+import { verifyOwnJwt } from "../oidc/keys";
 import type { Actor } from "../db/audit";
 import { getUser, type User } from "../db/users";
 import { json } from "../lib/http";
@@ -28,4 +30,22 @@ export async function authenticateApiKey(env: Env, request: Request, challenge?:
   const user = await getUser(env.DB, key.ownerId);
   if (!user || user.disabled || !user.isAdmin) return { ok: false, response: forbidden() };
   return { ok: true, actor: { userId: user.id, via: `api-key:${key.id}` }, user };
+}
+
+/**
+ * /mcp accepts an API key, or an access token that auth issued to an app marked MCP, for an active admin.
+ * The 401 challenge points at the protected-resource metadata so MCP clients can find the OAuth server.
+ */
+export async function authenticateMcp(env: Env, request: Request): Promise<BearerResult> {
+  const challenge = `Bearer resource_metadata="${env.ISSUER}/.well-known/oauth-protected-resource/mcp"`;
+  const token = bearerToken(request);
+  if (!token) return { ok: false, response: unauthorized(challenge) };
+  if (token.startsWith(API_KEY_PREFIX)) return authenticateApiKey(env, request, challenge);
+  const payload = await verifyOwnJwt(env, token, { typ: "at+jwt" });
+  const clientId = typeof payload?.client_id === "string" ? payload.client_id : null;
+  const client = clientId ? await getClient(env.DB, clientId) : null;
+  if (!payload?.sub || !client?.mcp) return { ok: false, response: unauthorized(challenge) };
+  const user = await getUser(env.DB, payload.sub);
+  if (!user || user.disabled || !user.isAdmin) return { ok: false, response: forbidden() };
+  return { ok: true, actor: { userId: user.id, via: `oauth:${client.id}` }, user };
 }

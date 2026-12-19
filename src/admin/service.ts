@@ -95,6 +95,7 @@ export function appJson(c: Client & { groupName?: string }) {
     post_logout_redirect_uris: c.postLogoutRedirectUris,
     group_id: c.allowedGroupId,
     group_name: c.groupName,
+    mcp: c.mcp,
     created_at: c.createdAt,
   };
 }
@@ -240,6 +241,7 @@ export async function apiCreateApp(ctx: ServiceContext, input: Input) {
       redirectUris: strList(input, "redirect_uris") ?? bad("redirect_uris is required"),
       postLogoutRedirectUris: strList(input, "post_logout_redirect_uris") ?? [],
       allowedGroupId: str(input, "group_id", { required: true, max: 64 })!,
+      mcp: bool(input, "mcp") ?? false,
     });
     await audit(ctx.db, ctx.actor, "app.create", client.id);
     return { app: appJson(client), client_secret: secret };
@@ -256,6 +258,7 @@ export async function apiUpdateApp(ctx: ServiceContext, id: string, input: Input
       redirectUris: strList(input, "redirect_uris") ?? client.redirectUris,
       postLogoutRedirectUris: strList(input, "post_logout_redirect_uris") ?? client.postLogoutRedirectUris,
       allowedGroupId: str(input, "group_id", { max: 64 }) ?? client.allowedGroupId,
+      mcp: bool(input, "mcp") ?? client.mcp,
     });
   } catch (err) {
     clientError(err);

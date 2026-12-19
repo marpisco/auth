@@ -10,6 +10,7 @@ import { accountRoutes } from "./routes/account";
 import { adminApiKeyRoutes } from "./routes/admin/apiKeys";
 import { adminClientRoutes } from "./routes/admin/clients";
 import { apiRoutes } from "./routes/api";
+import { mcpRoutes } from "./routes/mcp";
 import { adminGroupRoutes } from "./routes/admin/groups";
 import { adminSessionRoutes } from "./routes/admin/sessions";
 import { adminSetupLinkRoutes } from "./routes/admin/setupLinks";
@@ -36,6 +37,7 @@ const routes: Route[] = [
   ...adminSessionRoutes,
   ...adminApiKeyRoutes,
   ...apiRoutes,
+  ...mcpRoutes,
   ...discoveryRoutes,
   ...authorizeRoutes,
   ...tokenRoutes,

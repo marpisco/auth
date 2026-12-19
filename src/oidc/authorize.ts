@@ -2,7 +2,8 @@ import { escapeHtml, notice } from "@marpisco/design";
 import { SCOPES } from "../config";
 import { getClient, type Client } from "../db/clients";
 import { createAuthCode } from "../db/codes";
-import { getGroup, isMember } from "../db/groups";
+import { getGroup } from "../db/groups";
+import { canUseApp, MCP_SCOPE } from "./access";
 import { html, redirect } from "../lib/http";
 import type { Ctx, Route } from "../lib/router";
 import { errorPage, layout } from "../views/layout";
@@ -32,11 +33,15 @@ export async function checkAuthorizeRequest(db: D1Database, q: URLSearchParams):
   const fail = (error: string, withState = true): AuthorizeCheck => ({ kind: "redirect", redirectUri, error, state: withState ? state : undefined });
   if (q.get("response_type") !== "code") return fail("unsupported_response_type");
   const scope = [...new Set((q.get("scope") ?? "").split(" ").filter(Boolean))];
-  if (!scope.includes("openid") || !scope.every((s) => (SCOPES as readonly string[]).includes(s))) return fail("invalid_scope");
+  // MCP clients are plain OAuth clients: "mcp" (or nothing), no openid needed. Everyone else is OIDC.
+  const allowed: readonly string[] = client.mcp ? [...SCOPES, MCP_SCOPE] : SCOPES;
+  if ((!client.mcp && !scope.includes("openid")) || !scope.every((s) => allowed.includes(s))) return fail("invalid_scope");
+  if (client.mcp && scope.length === 0) scope.push(MCP_SCOPE);
   if (!state) return fail("invalid_request", false);
   const nonce = q.get("nonce") ?? "";
   const codeChallenge = q.get("code_challenge") ?? "";
-  if (!nonce || q.get("code_challenge_method") !== "S256" || !isValidChallenge(codeChallenge)) return fail("invalid_request");
+  const needsNonce = scope.includes("openid");
+  if ((needsNonce && !nonce) || q.get("code_challenge_method") !== "S256" || !isValidChallenge(codeChallenge)) return fail("invalid_request");
   return { kind: "ok", client, redirectUri, scope, state, nonce, codeChallenge };
 }
 
@@ -53,9 +58,11 @@ async function authorize(c: Ctx): Promise<Response> {
 
   if (!c.session) return redirect(`/signin?return_to=${encodeURIComponent(c.url.pathname + c.url.search)}`, 302);
   const user = c.session.user;
-  if (!(await isMember(c.env.DB, user.id, check.client.allowedGroupId))) {
+  if (!(await canUseApp(c.env.DB, user, check.client))) {
     const group = await getGroup(c.env.DB, check.client.allowedGroupId);
-    const message = `<p>no access: your account isn't in the group this app needs (<code>${escapeHtml(group?.name ?? "?")}</code>). ask Marco to add you.</p>`;
+    const message = check.client.mcp
+      ? "<p>no access: this app is for admins only.</p>"
+      : `<p>no access: your account isn't in the group this app needs (<code>${escapeHtml(group?.name ?? "?")}</code>). ask Marco to add you.</p>`;
     const body = `<h1>no access</h1>${notice({ kind: "error", html: message })}<p><a href="/account">go to your account</a></p>`;
     return html(layout({ title: "no access", body, user, path: "/oauth2/authorize", csrf: c.csrf }), { status: 403 });
   }

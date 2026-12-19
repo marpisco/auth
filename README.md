@@ -50,6 +50,25 @@ bun run typecheck
 Clients (redirect URIs, allowed group, secret) are managed on `/admin/clients`. A user outside the client's group is
 refused at `/oauth2/authorize`.
 
+## Admin API and MCP
+
+Admins create API keys on `/admin/api-keys` (`ak_…`, shown once, revocable). With one:
+
+```
+curl -H "Authorization: Bearer ak_…" https://auth.marcopisco.com/api/v1/users
+```
+
+`/api/v1` has users, groups and members, apps (OIDC clients), setup links and sessions (GET/POST/PATCH/DELETE as the
+admin pages allow). Every write is recorded in the `audit_log` table (who, through which key or app, what, which id).
+
+`https://auth.marcopisco.com/mcp` serves the same operations as MCP tools (Streamable HTTP, stateless).
+
+- **Claude Code**: `claude mcp add --transport http auth https://auth.marcopisco.com/mcp --header "Authorization: Bearer ak_…"`
+- **Claude (custom connector)**: on `/admin/clients` add an app with the redirect URI
+  `https://claude.ai/api/mcp/auth_callback`, tick **mcp client**, and keep the secret. In Claude, add a custom connector
+  with the URL `https://auth.marcopisco.com/mcp` and, under advanced settings, that client id and secret. Claude
+  finds the sign-in through `/.well-known/oauth-protected-resource/mcp`; only admins can authorize it.
+
 ## Licence
 
 GPL-3.0 (see `LICENSE`).

@@ -1,6 +1,7 @@
 import { SCOPES } from "../config";
 import { json } from "../lib/http";
-import type { Route } from "../lib/router";
+import type { Ctx, Route } from "../lib/router";
+import { MCP_SCOPE } from "./access";
 import { getSigningKey } from "./keys";
 
 const PUBLIC_HOUR = { "Cache-Control": "public, max-age=3600" };
@@ -31,6 +32,28 @@ export const discoveryRoutes: Route[] = [
     path: "/.well-known/openid-configuration",
     handler: async (c) => json(discoveryDocument(c.env.ISSUER), { headers: PUBLIC_HOUR }),
   },
+  // RFC 8414: OAuth clients (MCP) look here before the OpenID path; same document.
+  {
+    method: "GET",
+    path: "/.well-known/oauth-authorization-server",
+    handler: async (c) => json(discoveryDocument(c.env.ISSUER), { headers: PUBLIC_HOUR }),
+  },
+  // RFC 9728: what /mcp is and which server issues tokens for it.
+  ...["/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp"].map((path) => ({
+    method: "GET" as const,
+    path,
+    handler: async (c: Ctx) =>
+      json(
+        {
+          resource: `${c.env.ISSUER}/mcp`,
+          authorization_servers: [c.env.ISSUER],
+          scopes_supported: [MCP_SCOPE],
+          bearer_methods_supported: ["header"],
+          resource_name: "auth admin (MCP)",
+        },
+        { headers: PUBLIC_HOUR },
+      ),
+  })),
   {
     method: "GET",
     path: "/oauth2/jwks",

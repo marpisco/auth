@@ -1,7 +1,7 @@
 import { TOKEN_TTL_S } from "../config";
 import { getClient, verifyClientSecret, type Client } from "../db/clients";
 import { consumeAuthCode } from "../db/codes";
-import { isMember } from "../db/groups";
+import { canUseApp } from "./access";
 import { getUser, groupNamesForUser } from "../db/users";
 import { json } from "../lib/http";
 import type { Ctx, Route } from "../lib/router";
@@ -79,13 +79,16 @@ async function token(c: Ctx): Promise<Response> {
     return tokenError("invalid_grant");
   }
   const user = await getUser(db, row.user_id);
-  if (!user || user.disabled || !(await isMember(db, user.id, client.allowedGroupId))) return tokenError("invalid_grant");
+  if (!user || !(await canUseApp(db, user, client))) return tokenError("invalid_grant");
 
   const scope = row.scope.split(" ");
   const iat = nowS();
   const exp = iat + TOKEN_TTL_S;
   const claims = userClaims(user, await groupNamesForUser(db, user.id), scope);
-  const idToken = await signJwt(c.env, { ...claims, iss: c.env.ISSUER, aud: client.id, sub: user.id, iat, exp, nonce: row.nonce }, "JWT");
+  // An ID token only for OpenID requests (MCP clients ask for plain OAuth "mcp" access).
+  const idToken = scope.includes("openid")
+    ? await signJwt(c.env, { ...claims, iss: c.env.ISSUER, aud: client.id, sub: user.id, iat, exp, nonce: row.nonce }, "JWT")
+    : undefined;
   const accessToken = await signJwt(
     c.env,
     { iss: c.env.ISSUER, aud: client.id, client_id: client.id, sub: user.id, scope: row.scope, jti: randomToken(16), iat, exp },
