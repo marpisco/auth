@@ -139,9 +139,9 @@ function bindSsh(passkeyButton, log, form) {
   const prompt = form.querySelector(".d-prompt");
   const input = /** @type {HTMLInputElement | null} */ (form.querySelector(".ssh-user"));
   const actions = document.querySelector(".ssh-actions");
-  // The box grows with its text so the block cursor sits right after it (placeholder "user" = 4).
+  // The box is exactly as wide as its text, so the block cursor sits right after it (placeholder "user" = 4ch).
   input?.addEventListener("input", () => {
-    input.size = input.value ? input.value.length : 4;
+    input.style.width = `${input.value ? input.value.length : 4}ch`;
   });
 
   /** Prints the command line as text: the live input and the [enter] button become plain text. @param {string} user */

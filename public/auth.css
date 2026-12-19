@@ -23,11 +23,11 @@
 .ssh-line {
   margin: 0;
 }
-/* The user box: no border and no native caret; it is sized to its text (size attribute, set by passkey.js)
+/* The user box: no border and no native caret; it is exactly as wide as its text (passkey.js sets the width in ch)
    and followed by a blinking block cursor, like a terminal. */
 .ssh-user {
   box-sizing: content-box;
-  width: auto;
+  width: 4ch;
   max-width: 100%;
   margin: 0;
   padding: 0;
@@ -98,15 +98,19 @@ main.d-shell:has(.auth-wide) {
   flex-direction: column;
   gap: 24px;
 }
-.auth-wide .d-table th,
-.auth-wide .d-table td {
-  white-space: nowrap;
+/* one line per row on wide screens only; at 600 px and below the design stacks each row as label: value lines */
+@media (min-width: 601px) {
+  .auth-wide .d-table th,
+  .auth-wide .d-table td {
+    white-space: nowrap;
+  }
 }
 .ssh .ssh-actions {
   margin-top: 16px;
 }
-/* ssh echoes nothing while a password is typed */
+/* ssh echoes nothing while a password is typed: the box stays one character wide, the cursor right after the colon */
 .ssh-pass {
+  width: 1ch;
   color: transparent;
 }
 

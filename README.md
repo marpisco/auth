@@ -16,7 +16,8 @@ bun scripts/dev-seed.ts                          # local D1 only: sample users, 
 bun run dev                                      # http://localhost:18788
 ```
 
-`dev-seed` prints local session tokens and a setup link for trying the pages. Passkeys work on `localhost` with
+`dev-seed` prints local session tokens and a setup link for trying the pages; `user` signs in with the local-only
+password `correct horse battery staple` (password sign-in is opt-in per user, allowed by an admin). Passkeys work on `localhost` with
 `RP_ID="localhost"`.
 
 ## Tests
