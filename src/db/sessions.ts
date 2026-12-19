@@ -85,6 +85,11 @@ export async function deleteSessionsForUser(db: D1Database, userId: string): Pro
   await db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId).run();
 }
 
+/** Ends every session of the user except `keepId` (e.g. after a passkey is removed). */
+export async function deleteOtherSessions(db: D1Database, userId: string, keepId: string): Promise<void> {
+  await db.prepare("DELETE FROM sessions WHERE user_id = ? AND id != ?").bind(userId, keepId).run();
+}
+
 export function sessionCookie(token: string): string {
   return serializeCookie(COOKIES.session, token, SESSION_TTL_S);
 }

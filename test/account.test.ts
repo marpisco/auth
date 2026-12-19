@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import { insertPasskey, listPasskeys } from "../src/db/passkeys";
 import { SoftAuthenticator } from "./helpers/authenticator";
 import { TestBrowser } from "./helpers/browser";
-import { enroll, seedUser } from "./helpers/seed";
+import { enroll, seedUser, signIn } from "./helpers/seed";
 
 const addOptions = async (b: TestBrowser) =>
   (await b.postJson("/account/passkeys/options", {})).json<PublicKeyCredentialCreationOptionsJSON>();
@@ -62,4 +62,13 @@ it("account page escapes the passkey name and ignores unknown notices", async ()
   expect(body).toContain("&lt;script&gt;");
   expect(body).not.toContain("<script>");
   expect(body).not.toContain("<b>hi</b>");
+});
+it("removing a passkey signs out the user's other sessions, keeps this one", async () => {
+  const u = await seedUser(); const b = new TestBrowser(); await enroll(b, u); await enroll(new TestBrowser(), u);
+  const other = new TestBrowser(); const otherSid = await signIn(other, u);
+  const [first] = await listPasskeys(env.DB, u.id);
+  expect((await b.postForm(`/account/passkeys/${first.id}/delete`, {})).headers.get("location")).toBe("/account?notice=removed");
+  expect(await env.DB.prepare("SELECT id FROM sessions WHERE id = ?").bind(otherSid).first()).toBeNull();
+  expect((await other.get("/account")).headers.get("location")).toMatch(/^\/signin/);
+  expect((await b.get("/account")).status).toBe(200);
 });

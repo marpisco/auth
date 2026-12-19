@@ -3,6 +3,7 @@ import type { RegistrationResponseJSON } from "@simplewebauthn/server";
 import { COOKIES } from "../config";
 import { challengeCookie, createChallenge, takeChallenge } from "../db/challenges";
 import { deletePasskey, getPasskeyByCredentialId, insertPasskey, listPasskeys } from "../db/passkeys";
+import { deleteOtherSessions } from "../db/sessions";
 import { groupNamesForUser } from "../db/users";
 import { passkeyName, readJson } from "../lib/body";
 import { clearCookie, parseCookies } from "../lib/cookies";
@@ -16,7 +17,7 @@ import { registrationOptions, verifyRegistration } from "../webauthn";
 
 const NOTICES: NoticeMap = {
   added: { kind: "success", text: "passkey added." },
-  removed: { kind: "success", text: "passkey removed." },
+  removed: { kind: "success", text: "passkey removed. other devices were signed out." },
   "last-passkey": { kind: "error", text: "you can't remove your only passkey. add another one first." },
 };
 
@@ -75,9 +76,13 @@ async function addVerify(c: Ctx): Promise<Response> {
 }
 
 async function remove(c: Ctx): Promise<Response> {
-  const result = await deletePasskey(c.env.DB, c.session!.userId, c.params.id);
+  const session = c.session!;
+  const result = await deletePasskey(c.env.DB, session.userId, c.params.id);
   if (result === "not_found") return errorPage(c, 404, "not found", "that passkey isn't on your account.");
-  return redirect(result === "last" ? "/account?notice=last-passkey" : "/account?notice=removed");
+  if (result === "last") return redirect("/account?notice=last-passkey");
+  // A removed passkey may be a lost device: end the sessions it could have started, keep this one.
+  await deleteOtherSessions(c.env.DB, session.userId, session.id);
+  return redirect("/account?notice=removed");
 }
 
 export const accountRoutes: Route[] = [
