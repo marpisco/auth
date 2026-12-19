@@ -7,12 +7,25 @@ import { matchRoute, type Ctx, type Route } from "./lib/router";
 import { nowS } from "./lib/time";
 import { randomToken } from "./lib/tokens";
 import { accountRoutes } from "./routes/account";
+import { adminGroupRoutes } from "./routes/admin/groups";
+import { adminSessionRoutes } from "./routes/admin/sessions";
+import { adminSetupLinkRoutes } from "./routes/admin/setupLinks";
+import { adminUserRoutes } from "./routes/admin/users";
 import { homeRoutes } from "./routes/home";
 import { setupRoutes } from "./routes/setup";
 import { signinRoutes } from "./routes/signin";
 import { errorPage } from "./views/layout";
 
-const routes: Route[] = [...homeRoutes, ...signinRoutes, ...setupRoutes, ...accountRoutes];
+const routes: Route[] = [
+  ...homeRoutes,
+  ...signinRoutes,
+  ...setupRoutes,
+  ...accountRoutes,
+  ...adminUserRoutes,
+  ...adminGroupRoutes,
+  ...adminSetupLinkRoutes,
+  ...adminSessionRoutes,
+];
 
 async function submittedCsrf(request: Request): Promise<string | null> {
   const header = request.headers.get("X-CSRF-Token");

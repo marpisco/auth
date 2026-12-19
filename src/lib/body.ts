@@ -17,3 +17,10 @@ export function passkeyName(v: unknown): string {
   const name = (str(v) ?? "").trim().slice(0, 64);
   return name || "passkey";
 }
+
+/** URL-encoded form body (POST forms). */
+export async function readForm(request: Request): Promise<URLSearchParams> {
+  const type = request.headers.get("Content-Type") ?? "";
+  if (!type.startsWith("application/x-www-form-urlencoded")) return new URLSearchParams();
+  return new URLSearchParams(await request.text());
+}
