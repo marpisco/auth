@@ -43,7 +43,7 @@ bun run typecheck
 | Issuer | `https://auth.marcopisco.com` |
 | Discovery | `/.well-known/openid-configuration` |
 | Endpoints | `/oauth2/authorize`, `/oauth2/token`, `/oauth2/userinfo`, `/oauth2/jwks`, `/oauth2/logout` |
-| Flow | authorization code, PKCE S256, `state` and `nonce` required |
+| Flow | authorization code, PKCE S256 and `state` required; `nonce` optional (echoed in the ID token when sent) |
 | Client auth | `client_secret_basic`, `client_secret_post` |
 | Scopes | `openid email profile groups` |
 | ID token | ES256 with `kid`; `sub`, `email`, `email_verified`, `name`, `groups`; 1 h, no refresh tokens |

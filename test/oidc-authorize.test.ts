@@ -55,7 +55,7 @@ it.each([
   ["no PKCE", { code_challenge: "" }, "invalid_request"],
   ["short PKCE", { code_challenge: "abc" }, "invalid_request"],
   ["plain PKCE", { code_challenge_method: "plain" }, "invalid_request"],
-  ["no nonce", { nonce: "" }, "invalid_request"],
+  ["nonce over 512 chars", { nonce: "n".repeat(513) }, "invalid_request"],
   ["no openid scope", { scope: "email" }, "invalid_scope"],
   ["unknown scope", { scope: "openid admin" }, "invalid_scope"],
   ["token response type", { response_type: "token" }, "unsupported_response_type"],
@@ -69,6 +69,37 @@ it.each([
   expect(loc.searchParams.get("state")).toBe("st");
   expect(loc.searchParams.get("iss")).toBe(env.ISSUER);
   expect(loc.searchParams.get("code")).toBeNull();
+});
+it("no nonce (code flow, PKCE S256) → code issued, stored nonce empty", async () => {
+  const { client, b } = await member();
+  const r = await b.get(authorizeUrl(client, { challenge: (await newPkce()).challenge, state: "st", nonce: "" }));
+  const loc = new URL(r.headers.get("location")!);
+  expect(loc.searchParams.get("error")).toBeNull();
+  const code = loc.searchParams.get("code");
+  expect(code).toBeTruthy(); expect(loc.searchParams.get("state")).toBe("st");
+  expect(await env.DB.prepare("SELECT nonce FROM auth_codes WHERE code_hash = ?").bind(await hashToken(code!)).first("nonce")).toBe("");
+});
+it("no nonce and no PKCE → invalid_request", async () => {
+  const { client, b } = await member();
+  const r = await b.get(authorizeUrl(client, { challenge: "", state: "st", nonce: "", extra: { code_challenge_method: "" } }));
+  const loc = new URL(r.headers.get("location")!);
+  expect(loc.searchParams.get("error")).toBe("invalid_request"); expect(loc.searchParams.get("code")).toBeNull();
+});
+it("nonce of exactly 512 chars is accepted", async () => {
+  const { client, b } = await member();
+  const loc = new URL((await b.get(authorizeUrl(client, { challenge: (await newPkce()).challenge, nonce: "n".repeat(512) }))).headers.get("location")!);
+  expect(loc.searchParams.get("code")).toBeTruthy();
+});
+it("state of 900 chars (Cloudflare Access sends ~870) is accepted", async () => {
+  const { client, b } = await member(); const state = "s".repeat(900);
+  const loc = new URL((await b.get(authorizeUrl(client, { challenge: (await newPkce()).challenge, state }))).headers.get("location")!);
+  expect(loc.searchParams.get("code")).toBeTruthy(); expect(loc.searchParams.get("state")).toBe(state);
+});
+it("state over 2048 chars → invalid_request without echoing state", async () => {
+  const { client, b } = await member();
+  const loc = new URL((await b.get(authorizeUrl(client, { challenge: (await newPkce()).challenge, state: "s".repeat(2049) }))).headers.get("location")!);
+  expect(loc.searchParams.get("error")).toBe("invalid_request");
+  expect(loc.searchParams.has("state")).toBe(false); expect(loc.searchParams.get("code")).toBeNull();
 });
 it("missing state → invalid_request without state", async () => {
   const { client, b } = await member();

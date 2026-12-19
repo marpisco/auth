@@ -43,6 +43,15 @@ it("scope openid only → only sub in claims", async () => {
   const { payload } = await jwtVerify(t.id_token, await jwks());
   expect(payload.email).toBeUndefined(); expect(payload.groups).toBeUndefined(); expect(payload.sub).toBe(u.id);
 });
+it("no nonce at authorize → ID token has no nonce claim", async () => {
+  const { client, secret } = await seedClient(); const u = await seedUser({ groups: ["ss"] }); const b = new TestBrowser(); await signIn(b, u);
+  const { verifier, challenge } = await newPkce();
+  const r = await b.get(`/oauth2/authorize?response_type=code&client_id=ss&redirect_uri=${encodeURIComponent(client.redirectUris[0])}&scope=openid&state=s&code_challenge=${challenge}&code_challenge_method=S256`);
+  const code = new URL(r.headers.get("location")!).searchParams.get("code")!;
+  const t = await (await exchange({ code, client, secret, verifier, redirectUri: client.redirectUris[0] })).json<Tokens>();
+  const { payload } = await jwtVerify(t.id_token, await jwks());
+  expect(payload.sub).toBe(u.id); expect("nonce" in payload).toBe(false);
+});
 it("PKCE mismatch → invalid_grant", async () => {
   const { client, secret, c } = await member(); const other = await newPkce();
   const r = await exchange({ code: c.code, client, secret, verifier: other.verifier, redirectUri: c.redirectUri });

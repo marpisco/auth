@@ -15,6 +15,9 @@ export type AuthorizeCheck =
   | { kind: "ok"; client: Client; redirectUri: string; scope: string[]; state: string; nonce: string; codeChallenge: string };
 
 const page = (message: string): AuthorizeCheck => ({ kind: "page", status: 400, message });
+/** Cloudflare Access sends a ~870-char state. */
+const MAX_STATE_LENGTH = 2048;
+const MAX_NONCE_LENGTH = 512;
 
 /** Order matters: nothing redirects until the client and its redirect URI are known good. */
 export async function checkAuthorizeRequest(db: D1Database, q: URLSearchParams): Promise<AuthorizeCheck> {
@@ -37,11 +40,11 @@ export async function checkAuthorizeRequest(db: D1Database, q: URLSearchParams):
   const allowed: readonly string[] = client.mcp ? [...SCOPES, MCP_SCOPE] : SCOPES;
   if ((!client.mcp && !scope.includes("openid")) || !scope.every((s) => allowed.includes(s))) return fail("invalid_scope");
   if (client.mcp && scope.length === 0) scope.push(MCP_SCOPE);
-  if (!state) return fail("invalid_request", false);
+  if (!state || state.length > MAX_STATE_LENGTH) return fail("invalid_request", false);
+  // nonce is optional in the code flow (OIDC Core 3.1.2.1); PKCE S256 stays required. "" = no nonce claim.
   const nonce = q.get("nonce") ?? "";
   const codeChallenge = q.get("code_challenge") ?? "";
-  const needsNonce = scope.includes("openid");
-  if ((needsNonce && !nonce) || q.get("code_challenge_method") !== "S256" || !isValidChallenge(codeChallenge)) return fail("invalid_request");
+  if (nonce.length > MAX_NONCE_LENGTH || q.get("code_challenge_method") !== "S256" || !isValidChallenge(codeChallenge)) return fail("invalid_request");
   return { kind: "ok", client, redirectUri, scope, state, nonce, codeChallenge };
 }
 

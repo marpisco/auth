@@ -8,6 +8,7 @@ export interface AuthCodeRow {
   user_id: string;
   redirect_uri: string;
   scope: string;
+  /** "" when the client sent no nonce (column is NOT NULL); the ID token then has no nonce claim. */
   nonce: string;
   code_challenge: string;
   created_at: number;
