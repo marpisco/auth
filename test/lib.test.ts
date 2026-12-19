@@ -31,7 +31,9 @@ it("clearCookie expires the cookie, parseCookies reads them", () => {
 it("html sets security headers", () => {
   const r = html("<p>x</p>");
   expect(r.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
-  expect(r.headers.get("referrer-policy")).toBe("no-referrer");
+  // same-origin, not no-referrer: with no-referrer browsers send "Origin: null" on form posts, which the Origin check refuses.
+  expect(r.headers.get("referrer-policy")).toBe("same-origin");
+  expect(redirect("/x").headers.get("referrer-policy")).toBe("same-origin");
   expect(r.headers.get("cache-control")).toBe("no-store");
 });
 it("html adds form-action origins, json and redirect are no-store", () => {

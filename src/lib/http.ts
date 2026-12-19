@@ -11,7 +11,7 @@ export function html(
     : CSP;
   headers.set("Content-Type", "text/html; charset=utf-8");
   headers.set("Content-Security-Policy", csp);
-  headers.set("Referrer-Policy", "no-referrer");
+  headers.set("Referrer-Policy", "same-origin");
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Cache-Control", "no-store");
   return new Response(body, { status: init.status ?? 200, headers });
@@ -28,7 +28,7 @@ export function json(data: unknown, init: { status?: number; headers?: HeadersIn
 export function redirect(location: string, status: 302 | 303 = 303): Response {
   return new Response(null, {
     status,
-    headers: { Location: location, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" },
+    headers: { Location: location, "Cache-Control": "no-store", "Referrer-Policy": "same-origin" },
   });
 }
 
