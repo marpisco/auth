@@ -20,7 +20,7 @@ export function adminNav(current: string): string {
 }
 
 export function adminPage(c: Ctx, opts: { title: string; section: string; body: string; notices?: NoticeMap }): Response {
-  const body = `${adminNav(opts.section)}<h1>${escapeHtml(opts.title)}</h1>${opts.notices ? noticeFromQuery(c, opts.notices) : ""}${opts.body}`;
+  const body = `<div class="auth-wide">${adminNav(opts.section)}<h1>${escapeHtml(opts.title)}</h1>${opts.notices ? noticeFromQuery(c, opts.notices) : ""}${opts.body}</div>`;
   return html(layout({ title: opts.title, body, user: c.session!.user, path: c.url.pathname, csrf: c.csrf }));
 }
 

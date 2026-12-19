@@ -63,3 +63,18 @@
 .ssh-target {
   white-space: nowrap;
 }
+
+/* admin pages are wide so a row (user, dates, actions) stays on one line; tables still scroll on phones */
+main.d-shell:has(.auth-wide) {
+  max-width: 1232px;
+}
+/* the wrapper is the shell's only child, so it repeats the shell's spacing */
+.auth-wide {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.auth-wide .d-table th,
+.auth-wide .d-table td {
+  white-space: nowrap;
+}

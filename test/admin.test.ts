@@ -22,11 +22,12 @@ it("non-admin gets 403 on every admin page", async () => {
 it("signed-out admin URL → sign-in with return_to", async () => {
   expect((await new TestBrowser().get("/admin/users")).headers.get("location")).toBe("/signin?return_to=%2Fadmin%2Fusers");
 });
-it("admin pages render with no-store", async () => {
+it("admin pages render wide with no-store", async () => {
   const { b } = await admin();
   for (const p of ["/admin/users", "/admin/groups", "/admin/setup-links", "/admin/sessions"]) {
     const r = await b.get(p);
     expect(r.status).toBe(200); expect(r.headers.get("cache-control")).toBe("no-store");
+    expect(await r.text()).toContain('<div class="auth-wide">');
   }
 });
 it("create user shows a setup link once and stores only its hash", async () => {
