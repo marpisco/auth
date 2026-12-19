@@ -100,6 +100,11 @@ main.d-shell:has(.auth-wide) {
 .auth-wide .d-table form {
   max-width: none;
 }
+/* the group wrapper keeps the design's 16 px between fields */
+.auth-group-field,
+.auth-group-field + .d-field {
+  margin-top: 16px;
+}
 /* an app open to everyone doesn't show its group */
 form:has(input[name="everyone"]:checked) .auth-group-field {
   display: none;
