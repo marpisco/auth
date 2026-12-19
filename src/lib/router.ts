@@ -13,7 +13,7 @@ export interface Ctx {
 export type Handler = (c: Ctx) => Promise<Response>;
 
 export interface Route {
-  method: "GET" | "POST";
+  method: "GET" | "POST" | "PATCH" | "DELETE";
   path: string;
   handler: Handler;
   auth?: "user" | "admin";

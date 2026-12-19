@@ -10,6 +10,7 @@ const SECTIONS = [
   ["clients", "/admin/clients"],
   ["setup links", "/admin/setup-links"],
   ["sessions", "/admin/sessions"],
+  ["api keys", "/admin/api-keys"],
 ] as const;
 
 export function adminNav(current: string): string {

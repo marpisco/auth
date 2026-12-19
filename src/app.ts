@@ -2,12 +2,14 @@ import { COOKIES, SESSION_TTL_S } from "./config";
 import { getSessionByToken } from "./db/sessions";
 import { parseCookies, serializeCookie } from "./lib/cookies";
 import { csrfOk, isSameOrigin } from "./lib/guard";
-import { redirect } from "./lib/http";
+import { json, redirect } from "./lib/http";
 import { matchRoute, type Ctx, type Route } from "./lib/router";
 import { nowS } from "./lib/time";
 import { randomToken } from "./lib/tokens";
 import { accountRoutes } from "./routes/account";
+import { adminApiKeyRoutes } from "./routes/admin/apiKeys";
 import { adminClientRoutes } from "./routes/admin/clients";
+import { apiRoutes } from "./routes/api";
 import { adminGroupRoutes } from "./routes/admin/groups";
 import { adminSessionRoutes } from "./routes/admin/sessions";
 import { adminSetupLinkRoutes } from "./routes/admin/setupLinks";
@@ -32,6 +34,8 @@ const routes: Route[] = [
   ...adminClientRoutes,
   ...adminSetupLinkRoutes,
   ...adminSessionRoutes,
+  ...adminApiKeyRoutes,
+  ...apiRoutes,
   ...discoveryRoutes,
   ...authorizeRoutes,
   ...tokenRoutes,
@@ -49,12 +53,15 @@ async function submittedCsrf(request: Request): Promise<string | null> {
 }
 
 async function dispatch(c: Ctx, match: ReturnType<typeof matchRoute>, csrfCookie: string | undefined): Promise<Response> {
-  if (match === null) return errorPage(c, 404, "not found", "there is nothing at this address.");
-  if (match === "method_not_allowed") return errorPage(c, 405, "method not allowed", "this address doesn't accept that request.");
+  const isApi = c.url.pathname.startsWith("/api/");
+  if (match === null) return isApi ? json({ error: "not_found" }, { status: 404 }) : errorPage(c, 404, "not found", "there is nothing at this address.");
+  if (match === "method_not_allowed") {
+    return isApi ? json({ error: "method_not_allowed" }, { status: 405 }) : errorPage(c, 405, "method not allowed", "this address doesn't accept that request.");
+  }
   const { route, params } = match;
   c.params = params;
 
-  if (route.method === "POST" && route.csrf !== false) {
+  if (route.method !== "GET" && route.csrf !== false) {
     if (!isSameOrigin(c.request, c.env.ISSUER) || !csrfOk(csrfCookie, await submittedCsrf(c.request))) {
       return errorPage(c, 403, "request refused", "this form expired or came from another site. go back, reload the page and try again.");
     }
@@ -90,7 +97,7 @@ export async function handleRequest(request: Request, env: Env, exec: ExecutionC
   }
   // Browser pages get the CSRF cookie; API calls from apps (csrf: false) and publicly cached
   // answers (discovery, JWKS) never carry one.
-  const apiRoute = typeof match === "object" && match !== null && match.route.csrf === false;
+  const apiRoute = (typeof match === "object" && match !== null && match.route.csrf === false) || url.pathname.startsWith("/api/");
   if (!csrfCookie && !apiRoute && !(res.headers.get("Cache-Control") ?? "").startsWith("public")) {
     res = new Response(res.body, res);
     res.headers.append("Set-Cookie", serializeCookie(COOKIES.csrf, csrf, SESSION_TTL_S));
