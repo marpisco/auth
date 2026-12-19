@@ -171,3 +171,35 @@ describe("review fixes", () => {
     expect(await env.DB.prepare("SELECT id FROM sessions WHERE id = ?").bind(sid).first()).not.toBeNull();
   }, 30000);
 });
+
+describe("I2 one lookup", () => {
+  it("unknown, passkey-only and password users cost the same: one D1 query and one argon2 check", async () => {
+    const pw = await passwordUser();
+    const pk = await seedUser();
+    const counts: number[] = [];
+    for (const login of ["nobody-at-all", pk.username, pw.username]) {
+      const proto = Object.getPrototypeOf(env.DB) as { prepare: (...a: unknown[]) => unknown };
+      const prepare = vi.spyOn(proto, "prepare");
+      const verify = vi.spyOn(passwordHasher, "verify");
+      const r = await signInPassword(new TestBrowser(), login, "wrong password here");
+      expect(r.status).toBe(401);
+      expect(verify).toHaveBeenCalledTimes(1);
+      counts.push(prepare.mock.calls.length);
+      vi.restoreAllMocks();
+    }
+    expect(counts).toEqual([1, 1, 1]);
+  }, 60000);
+});
+
+describe("M1 account limiter keys", () => {
+  it("username and email share one per-user limit; a locked sign-in doesn't lock the owner's own password change", async () => {
+    const u = await passwordUser();
+    const statuses: number[] = [];
+    for (let i = 0; i < 21; i++) statuses.push((await signInPassword(new TestBrowser(), i % 2 ? u.email : u.username, "x")).status);
+    expect(statuses.slice(0, 20).every((s) => s === 401)).toBe(true);
+    expect(statuses[20]).toBe(429);
+    const b = new TestBrowser(); await signIn(b, u);
+    const next = "a brand new long passphrase";
+    expect((await b.postForm("/account/password", { current: PW, password: next, confirm: next })).headers.get("location")).toBe("/account?notice=password-set");
+  }, 180000);
+});

@@ -71,7 +71,8 @@ async function changePassword(c: Ctx): Promise<Response> {
   if (password.length < MIN_PASSWORD || password.length > MAX_PASSWORD) return redirect("/account?notice=password-short");
   if (password !== (form.get("confirm") ?? "")) return redirect("/account?notice=password-mismatch");
   if (user.hasPassword) {
-    if (!(await c.env.SIGNIN_ACCOUNT_LIMITER.limit({ key: user.username })).success) return redirect("/account?notice=password-limited");
+    // Its own key, so strangers failing sign-ins on this account can't lock the owner out of changing it.
+    if (!(await c.env.SIGNIN_ACCOUNT_LIMITER.limit({ key: `acct-change:${user.id}` })).success) return redirect("/account?notice=password-limited");
     const phc = await getPasswordHash(c.env.DB, user.id);
     const current = (form.get("current") ?? "").slice(0, MAX_PASSWORD);
     if (!phc || !current || !(await passwordHasher.verify(current, phc))) return redirect("/account?notice=password-wrong");

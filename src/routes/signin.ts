@@ -5,7 +5,7 @@ import { COOKIES } from "../config";
 import { challengeCookie, createChallenge, takeChallenge } from "../db/challenges";
 import { getPasskeyByCredentialId, recordPasskeyUse } from "../db/passkeys";
 import { createSession, deleteSession, sessionCookie } from "../db/sessions";
-import { getPasswordHash, getUser, getUserByLogin } from "../db/users";
+import { getLoginRecord, getUser, getUserByLogin } from "../db/users";
 import { DUMMY_PHC, passwordHasher } from "../lib/password";
 import { readJson, str } from "../lib/body";
 import { clearCookie, parseCookies } from "../lib/cookies";
@@ -70,9 +70,15 @@ async function start(c: Ctx): Promise<Response> {
 
 const DENIED = { error: "permission denied" };
 
+function tooMany(): Response {
+  console.log(JSON.stringify({ event: "password_signin_limited" }));
+  return json({ error: "too many attempts" }, { status: 429, headers: { "Retry-After": "60" } });
+}
+
 /**
- * Password sign-in for users an admin allowed one. Rate-limited per IP and per account name before any hash work;
- * unknown, disabled and not-allowed users get the same answer after checking a dummy hash, so they take as long.
+ * Password sign-in for users an admin allowed one. Rate-limited per IP before any work, then per account (the user's
+ * id, or the typed name for unknown names) after one lookup; every path checks exactly one argon2 hash (a dummy one
+ * for unknown, disabled and not-allowed users), so they all take as long.
  */
 async function passwordSignin(c: Ctx): Promise<Response> {
   const db = c.env.DB;
@@ -80,19 +86,14 @@ async function passwordSignin(c: Ctx): Promise<Response> {
   const login = (str(body?.user) ?? "").trim().toLowerCase();
   const password = str(body?.password) ?? "";
   const ip = c.request.headers.get("CF-Connecting-IP") ?? "unknown";
-  const [byIp, byAccount] = await Promise.all([
-    c.env.SIGNIN_IP_LIMITER.limit({ key: ip }),
-    c.env.SIGNIN_ACCOUNT_LIMITER.limit({ key: login || "-" }),
-  ]);
-  if (!byIp.success || !byAccount.success) {
-    console.log(JSON.stringify({ event: "password_signin_limited" }));
-    return json({ error: "too many attempts" }, { status: 429, headers: { "Retry-After": "60" } });
-  }
+  if (!(await c.env.SIGNIN_IP_LIMITER.limit({ key: ip })).success) return tooMany();
   if (!login || !password || password.length > 128) return json(DENIED, { status: 401 });
 
-  const user = await getUserByLogin(db, login);
-  const usable = user && !user.disabled && user.passwordAllowed;
-  const phc = usable ? await getPasswordHash(db, user.id) : null;
+  const record = await getLoginRecord(db, login);
+  const accountKey = record ? `user:${record.user.id}` : `login:${login}`;
+  if (!(await c.env.SIGNIN_ACCOUNT_LIMITER.limit({ key: accountKey })).success) return tooMany();
+  const user = record?.user;
+  const phc = user && !user.disabled && user.passwordAllowed ? record.passwordHash : null;
   const ok = (await passwordHasher.verify(password, phc ?? DUMMY_PHC)) && phc !== null;
   if (!ok || !user) {
     console.log(JSON.stringify({ event: "password_signin_failed" }));

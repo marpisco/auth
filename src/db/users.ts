@@ -137,6 +137,21 @@ export async function getUserByLogin(db: D1Database, login: string): Promise<Use
   return r ? toUser(r) : null;
 }
 
+/**
+ * The user and their password hash in one query, for password sign-in only, so every path (unknown user,
+ * passkey-only, password user) costs the same single lookup.
+ */
+export async function getLoginRecord(db: D1Database, login: string): Promise<{ user: User; passwordHash: string | null } | null> {
+  const value = login.trim().toLowerCase();
+  if (!value) return null;
+  const column = value.includes("@") ? "email" : "username";
+  const r = await db
+    .prepare(`SELECT ${USER_COLUMNS}, users.password_hash FROM users WHERE ${column} = ?`)
+    .bind(value)
+    .first<UserRow & { password_hash: string | null }>();
+  return r ? { user: toUser(r), passwordHash: r.password_hash } : null;
+}
+
 export async function updateUser(db: D1Database, id: string, input: { username?: string; name?: string }): Promise<void> {
   try {
     if (input.username !== undefined) {
