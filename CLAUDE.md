@@ -8,8 +8,20 @@ Worker (TypeScript, Bun) with D1. See `README.md` for operations, OIDC and the a
 ## Commands
 
 - `bun install --frozen-lockfile`, then `bun run design:copy` (copies `@marpisco/design` into `public/_design/<version>/`; `build` does the same).
-- `bun run typecheck` (worker + scripts), `bunx vitest run` (workerd, real D1), `bunx wrangler deploy --dry-run`.
+- `bun run typecheck` (worker + scripts), `bunx vitest run` (workerd, real D1),
+  `bunx wrangler deploy --dry-run` and `bunx wrangler deploy --dry-run --env production`.
 - `bun run dev` (needs `.dev.vars`, see `.dev.vars.example`; seed with `bun scripts/dev-seed.ts`).
+- Operator scripts against production: add `--env production` (e.g. `bun scripts/setup-link.ts --email <e> --env production`).
+
+## Config
+
+- `wrangler.jsonc` top level is the fork template (workers.dev, no routes, no resource IDs, empty vars) used by the
+  Deploy button and `bun run deploy`. Marco's live instance is `env.production` (Worker `auth`, custom domain, live D1
+  id). vars, secrets, D1 and ratelimits are not inherited: change them in both places when needed.
+- Vars: `ISSUER`, `RP_ID`, `SITE_NAME` (sign-in prompt host), `ADMIN_CONTACT` ("ask … for a setup link"). Empty values
+  are filled per request in `src/lib/site.ts` (own https origin, its host, "the admin").
+- Secrets are listed in `.dev.vars.example` (names only); the Deploy button prompts for them.
+- `public/theme.css` is an optional token override, empty here. Production must stay pixel-identical.
 
 ## Layout
 
@@ -19,8 +31,9 @@ Worker (TypeScript, Bun) with D1. See `README.md` for operations, OIDC and the a
 
 ## Rules
 
-- Deploys: pushing to `main` deploys production through Cloudflare Workers Builds. Run typecheck, tests and the
-  dry run first. There is no deploy workflow in GitHub Actions on purpose.
+- Deploys: pushing to `main` deploys production through Cloudflare Workers Builds, whose deploy command must target
+  `--env production` (`bunx wrangler d1 migrations apply DB --remote --env production && bunx wrangler deploy --env production`).
+  Run typecheck, tests and both dry runs first. There is no deploy workflow in GitHub Actions on purpose.
 - `argon2-wasm-edge` is pinned to an exact version on purpose (security review). Do not use a range.
 - Never log URLs that contain `/setup/<token>`; `invocation_logs` and traces stay off in `wrangler.jsonc`.
 - Secrets live in Cloudflare (`SIGNING_KEY`) or the git-ignored `.dev.vars`. Never commit them.

@@ -2,15 +2,88 @@
 
 # auth
 
-Passkey-only sign-in and a small OpenID Connect provider for Marco's apps, at
-[auth.marcopisco.com](https://auth.marcopisco.com). One Cloudflare Worker with D1: users, groups, passkeys, one-time
-setup links, sessions, admin pages and the OIDC endpoints. No passwords, no email, no sign-up: an admin creates a user
-and hands over a setup link that registers a passkey.
+Passkey-first sign-in and a small OpenID Connect provider. One Cloudflare Worker with D1: users, groups, passkeys,
+one-time setup links, sessions, admin pages and the OIDC endpoints. No emails sent and no sign-up: an admin creates a user and
+hands over a setup link that registers a passkey. Passwords are off unless an admin allows them for a user.
 
 [![CI](https://github.com/marpisco/auth/actions/workflows/ci.yml/badge.svg)](https://github.com/marpisco/auth/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/github/license/marpisco/auth)](LICENSE)
 [![Live](https://img.shields.io/badge/live-auth.marcopisco.com-7ee787)](https://auth.marcopisco.com)<br>
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/marpisco/auth)
+
+## How it works
+
+- The sign-in page reads like an ssh session: type a user name (or nothing) and press Enter. Passkeys are
+  discoverable, so the name is only a hint; users an admin allowed a password get ssh's password prompt instead.
+- Admins manage users, groups, apps (OIDC clients), setup links, sessions and API keys under `/admin`.
+- Apps sign users in through the standard authorization code flow with PKCE. An app can be limited to one group.
+- A daily cron removes expired sessions, codes, challenges, refresh tokens and setup links.
+
+## Make it yours
+
+### Deploy
+
+Use the **Deploy to Cloudflare** button above. It copies the repository to your GitHub account, creates the Worker and
+its D1 database, and asks for:
+
+- `SIGNING_KEY`: the private key that signs tokens. Generate one with `bun scripts/generate-signing-key.ts` and keep a
+  copy somewhere safe.
+- `ISSUER`, `RP_ID`, `SITE_NAME`, `ADMIN_CONTACT`: leave them empty for now (see below).
+
+The deploy command, `bun run deploy`, applies the D1 migrations and then deploys. The Worker answers on its
+`*.workers.dev` address.
+
+By hand, from a clone:
+
+```
+bun install
+bunx wrangler login
+bunx wrangler d1 create auth                     # once: the database the config binds as DB
+bun scripts/generate-signing-key.ts | bunx wrangler secret put SIGNING_KEY
+bun run deploy                                   # migrations, then the Worker
+```
+
+`wrangler.jsonc` is a template: no routes, no resource IDs. Its `env.production` section is the maintainer's own
+instance; ignore it, or replace it with yours and deploy with `--env production`.
+
+### Set your domain
+
+With the vars empty, the Worker uses its own address: the issuer is its `https://` origin, and the passkey domain
+(`RP_ID`) and the sign-in prompt's host (`SITE_NAME`) are its host name. That is fine on `workers.dev` alone.
+
+When you add a custom domain (Workers → your Worker → Settings → Domains & Routes), set the vars in `wrangler.jsonc`
+or the dashboard, so every token and passkey belongs to one address:
+
+| Var | Example | Used for |
+|---|---|---|
+| `ISSUER` | `https://auth.example.com` | the OIDC issuer and every link the app writes |
+| `RP_ID` | `auth.example.com` | the passkey domain. Passkeys stay tied to it, so set it before users register |
+| `SITE_NAME` | `example.com` | the host in the sign-in prompt, `guest@example.com:~$ ssh user@example.com` |
+| `ADMIN_CONTACT` | `Ana` | "ask Ana for a setup link"; empty means "the admin" |
+
+Set `ISSUER` and `RP_ID` before your apps and users rely on the `workers.dev` address: changing them later breaks
+existing passkeys and apps' issuer checks.
+
+### First admin
+
+From a clone of your repository, signed in with `bunx wrangler login`:
+
+```
+bun scripts/bootstrap-admin.ts --email <email> --name <name>
+```
+
+It refuses when an admin already exists, and prints a one-time setup link (valid 7 days). Open it to register your
+passkey. If `ISSUER` is not set, it prints the path: open it on your Worker's address.
+
+### Restyle
+
+The look comes from [`@marpisco/design`](https://github.com/marpisco/design). Two ways to change it:
+
+- **`public/theme.css`**: loaded after the design CSS, empty by default. Override the design tokens there, for example
+  `:root { --accent: #ffb86c; }`. The tokens are `--bg`, `--text`, `--heading`, `--muted`, `--subtle`, `--accent`,
+  `--accent-hover`, `--date`, `--stack`, `--danger`, `--surface`, `--border` and `--font-mono`.
+- **A forked design**: fork `marpisco/design`, change it, and point the `@marpisco/design` line in `package.json` at
+  your fork.
 
 ## Local development
 
@@ -18,14 +91,14 @@ and hands over a setup link that registers a passkey.
 bun install
 bun run build                                   # copies @marpisco/design into public/_design/<version>/
 cp .dev.vars.example .dev.vars                  # then paste a throwaway key: bun scripts/generate-signing-key.ts
-bunx wrangler d1 migrations apply auth --local
+bunx wrangler d1 migrations apply DB --local
 bun scripts/dev-seed.ts                          # local D1 only: sample users, groups, client, sessions
 bun run dev                                      # http://localhost:18788
 ```
 
 `dev-seed` prints local session tokens and a setup link for trying the pages; `user` signs in with the local-only
-password `correct horse battery staple` (password sign-in is opt-in per user, allowed by an admin). Passkeys work on `localhost` with
-`RP_ID="localhost"`.
+password `correct horse battery staple` (password sign-in is opt-in per user, allowed by an admin). Passkeys work on
+`localhost`: with the vars empty, the issuer is `http://localhost:18788` and `RP_ID` is `localhost`.
 
 ## Tests
 
@@ -36,18 +109,17 @@ bun run typecheck
 
 ## Operations
 
-- Signing key (once; also save it in Bitwarden):
-  `bun scripts/generate-signing-key.ts | bunx wrangler secret put SIGNING_KEY`
+- Signing key (once; keep a copy): `bun scripts/generate-signing-key.ts | bunx wrangler secret put SIGNING_KEY`
 - First admin (refuses when an admin exists): `bun scripts/bootstrap-admin.ts --email <email> --name <name>`
 - Break-glass setup link for an existing user: `bun scripts/setup-link.ts --email <email>`
-- Scripts default to the remote D1; add `--local` for the local one.
-- Deploy: `bun run deploy` (applies D1 migrations, then deploys). A daily cron removes expired rows.
+- Scripts default to the remote D1; add `--local` for the local one, and `--env <name>` for a wrangler environment.
+- Deploy: `bun run deploy` (applies D1 migrations, then deploys).
 
 ## OIDC
 
 | | |
 |---|---|
-| Issuer | `https://auth.marcopisco.com` |
+| Issuer | the `ISSUER` var (or the Worker's own origin) |
 | Discovery | `/.well-known/openid-configuration` |
 | Endpoints | `/oauth2/authorize`, `/oauth2/token`, `/oauth2/userinfo`, `/oauth2/jwks`, `/oauth2/logout` |
 | Flow | authorization code, PKCE S256 and `state` required; `nonce` optional (echoed in the ID token when sent) |
@@ -63,26 +135,19 @@ refused at `/oauth2/authorize`.
 Admins create API keys on `/admin/api-keys` (`ak_…`, shown once, revocable). With one:
 
 ```
-curl -H "Authorization: Bearer ak_…" https://auth.marcopisco.com/api/v1/users
+curl -H "Authorization: Bearer ak_…" <issuer>/api/v1/users
 ```
 
 `/api/v1` has users, groups and members, apps (OIDC clients), setup links and sessions (GET/POST/PATCH/DELETE as the
 admin pages allow). Every write is recorded in the `audit_log` table (who, through which key or app, what, which id).
 
-`https://auth.marcopisco.com/mcp` serves the same operations as MCP tools (Streamable HTTP, stateless).
+`<issuer>/mcp` serves the same operations as MCP tools (Streamable HTTP, stateless).
 
-- **Claude Code**: `claude mcp add --transport http auth https://auth.marcopisco.com/mcp --header "Authorization: Bearer ak_…"`
+- **Claude Code**: `claude mcp add --transport http auth <issuer>/mcp --header "Authorization: Bearer ak_…"`
 - **Claude (custom connector)**: on `/admin/clients` add an app with the redirect URI
   `https://claude.ai/api/mcp/auth_callback`, tick **mcp client**, and keep the secret. In Claude, add a custom connector
-  with the URL `https://auth.marcopisco.com/mcp` and, under advanced settings, that client id and secret. Claude
-  finds the sign-in through `/.well-known/oauth-protected-resource/mcp`; only admins can authorize it.
-
-
-## Deploy
-
-Pushing to `main` deploys production: Cloudflare Workers Builds is connected to this repository and reports each build on
-the commit. There is no deploy job in GitHub Actions. The **Deploy to Cloudflare** button above creates your own copy of the
-Worker; it works once the repository is public (it is private for now).
+  with the URL `<issuer>/mcp` and, under advanced settings, that client id and secret. Claude finds the sign-in through
+  `/.well-known/oauth-protected-resource/mcp`; only admins can authorize it.
 
 ## Security
 
