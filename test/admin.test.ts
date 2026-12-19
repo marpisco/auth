@@ -130,3 +130,8 @@ it("user actions sit in one form per row, one button per action", async () => {
   const body = await (await b.get("/admin/users")).text();
   for (const a of ["disable", "admin", "setup-link"]) expect(body).toContain(`formaction="/admin/users/${u.id}/${a}"`);
 });
+it("UI: listing pages are wide, detail and edit pages keep the normal width", async () => {
+  const { b } = await admin(); const u = await seedUser();
+  for (const p of ["/admin/clients", "/admin/api-keys"]) expect(await (await b.get(p)).text()).toContain('<div class="auth-wide">');
+  expect(await (await b.get(`/admin/users/${u.id}`)).text()).not.toContain("auth-wide");
+});

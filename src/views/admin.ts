@@ -20,8 +20,13 @@ export function adminNav(current: string): string {
   return `<nav aria-label="admin"><p>${links}</p></nav>`;
 }
 
-export function adminPage(c: Ctx, opts: { title: string; section: string; body: string; notices?: NoticeMap }): Response {
-  const body = `<div class="auth-wide">${adminNav(opts.section)}<h1>${escapeHtml(opts.title)}</h1>${opts.notices ? noticeFromQuery(c, opts.notices) : ""}${opts.body}</div>`;
+/** Listing pages (tables) are wide; detail, edit and one-time pages keep the normal 820 px width. */
+export function adminPage(
+  c: Ctx,
+  opts: { title: string; section: string; body: string; notices?: NoticeMap; wide?: boolean },
+): Response {
+  const inner = `${adminNav(opts.section)}<h1>${escapeHtml(opts.title)}</h1>${opts.notices ? noticeFromQuery(c, opts.notices) : ""}${opts.body}`;
+  const body = opts.wide ? `<div class="auth-wide">${inner}</div>` : inner;
   return html(layout({ title: opts.title, body, user: c.session!.user, path: c.url.pathname, csrf: c.csrf }));
 }
 

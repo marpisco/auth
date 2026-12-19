@@ -28,7 +28,7 @@ async function list(c: Ctx): Promise<Response> {
     field({ label: "label", name: "label", required: true, autocomplete: "off", hint: "what uses it, e.g. claude code on laptop" }) +
     `<p>${button({ label: "create key", type: "submit", variant: "primary" })}</p></form>`;
   const body = table({ columns: ["key", "created", "last used", ""], rows, empty: "no api keys" }) + section({ command: "api-key add", html: create });
-  return adminPage(c, { title: "api keys", section: "api keys", body, notices: NOTICES });
+  return adminPage(c, { title: "api keys", section: "api keys", body, notices: NOTICES, wide: true });
 }
 
 async function create(c: Ctx): Promise<Response> {

@@ -23,7 +23,7 @@ async function list(c: Ctx): Promise<Response> {
     postButton({ action: `/admin/setup-links/${encodeURIComponent(l.id)}/delete`, label: "delete", csrf: c.csrf, variant: "danger" }),
   ]);
   const body = table({ columns: ["user", "created by", "created", "expires", "status", ""], rows, empty: "no setup links" });
-  return adminPage(c, { title: "setup links", section: "setup links", body, notices: NOTICES });
+  return adminPage(c, { title: "setup links", section: "setup links", body, notices: NOTICES, wide: true });
 }
 
 async function remove(c: Ctx): Promise<Response> {

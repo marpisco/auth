@@ -18,7 +18,7 @@ async function list(c: Ctx): Promise<Response> {
     postButton({ action: `/admin/sessions/${encodeURIComponent(s.id)}/revoke`, label: "revoke", csrf: c.csrf, variant: "danger" }),
   ]);
   const body = table({ columns: ["user", "created", "last seen", "user agent", ""], rows, empty: "no sessions" });
-  return adminPage(c, { title: "sessions", section: "sessions", body, notices: NOTICES });
+  return adminPage(c, { title: "sessions", section: "sessions", body, notices: NOTICES, wide: true });
 }
 
 async function revoke(c: Ctx): Promise<Response> {

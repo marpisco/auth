@@ -92,6 +92,18 @@
 main.d-shell:has(.auth-wide) {
   max-width: 1232px;
 }
+/* forms on wide listing pages keep the normal width (820 px shell minus its padding) */
+.auth-wide form:not(.d-inline-form) {
+  max-width: 772px;
+}
+/* tables in a row of actions stay wide */
+.auth-wide .d-table form {
+  max-width: none;
+}
+/* an app open to everyone doesn't show its group */
+form:has(input[name="everyone"]:checked) .auth-group-field {
+  display: none;
+}
 /* the wrapper is the shell's only child, so it repeats the shell's spacing */
 .auth-wide {
   display: flex;

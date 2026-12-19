@@ -62,8 +62,11 @@ async function clientForm(c: Ctx, action: string, client: Client | null): Promis
     field({ label: "name", name: "name", value: client?.name, required: true, autocomplete: "off" }) +
     textareaField({ label: "redirect uris", name: "redirect_uris", value: client?.redirectUris.join("\n"), hint: "one per line, exact match" }) +
     textareaField({ label: "post-logout redirect uris", name: "post_logout_redirect_uris", value: client?.postLogoutRedirectUris.join("\n"), hint: "one per line, optional" }) +
+    checkboxField({ label: "open to everyone (any active user)", name: "everyone", checked: client?.everyone }) +
+    // Hidden while "everyone" is ticked (CSS :has); still sent, since the app keeps a group internally.
+    `<div class="auth-group-field">` +
     selectField({ label: "allowed group", name: "group_id", options: groups.map((g) => ({ value: g.id, label: g.name, selected: g.id === client?.allowedGroupId })) }) +
-    checkboxField({ label: "open to everyone (any active user; the group is then not used)", name: "everyone", checked: client?.everyone }) +
+    `</div>` +
     checkboxField({ label: "mcp client (admins only; its access tokens open /mcp)", name: "mcp", checked: client?.mcp }) +
     field({ label: "launch url", name: "launch_url", value: client?.launchUrl ?? undefined, autocomplete: "off", hint: "optional; listed on users' account page" }) +
     `<div class="d-field"><label class="d-label" for="f-logo">logo</label><input class="d-input" id="f-logo" name="logo" type="file" accept="image/png,image/svg+xml,image/webp" aria-describedby="f-logo-hint"><p class="d-hint" id="f-logo-hint">png, svg or webp, up to 64 KB</p></div>` +
@@ -97,7 +100,7 @@ async function list(c: Ctx): Promise<Response> {
   const body =
     table({ columns: ["client id", "name", "redirect uris", "group"], rows, empty: "no clients" }) +
     section({ command: "client add", html: await clientForm(c, "/admin/clients", null) });
-  return adminPage(c, { title: "clients", section: "clients", body, notices: NOTICES });
+  return adminPage(c, { title: "clients", section: "clients", body, notices: NOTICES, wide: true });
 }
 
 async function create(c: Ctx): Promise<Response> {

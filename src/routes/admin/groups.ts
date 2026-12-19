@@ -34,7 +34,7 @@ async function list(c: Ctx): Promise<Response> {
     field({ label: "description", name: "description", autocomplete: "off" }) +
     `<p>${button({ label: "create group", type: "submit", variant: "primary" })}</p></form>`;
   const body = table({ columns: ["name", "description", "members"], rows, empty: "no groups" }) + section({ command: "group add", html: create });
-  return adminPage(c, { title: "groups", section: "groups", body, notices: NOTICES });
+  return adminPage(c, { title: "groups", section: "groups", body, notices: NOTICES, wide: true });
 }
 
 async function create(c: Ctx): Promise<Response> {

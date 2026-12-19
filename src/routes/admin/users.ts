@@ -64,7 +64,7 @@ async function list(c: Ctx): Promise<Response> {
   const body =
     table({ columns: ["user", "role", ""], rows, empty: "no users" }) +
     section({ command: "user add", html: create });
-  return adminPage(c, { title: "users", section: "users", body, notices: NOTICES });
+  return adminPage(c, { title: "users", section: "users", body, notices: NOTICES, wide: true });
 }
 
 async function create(c: Ctx): Promise<Response> {

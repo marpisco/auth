@@ -114,3 +114,9 @@ describe("app directory", () => {
     expect((await r.json<{ app: Record<string, unknown> }>()).app).toMatchObject({ everyone: true, launch_url: "https://a.example.test/", has_logo: false });
   });
 });
+it("UI: the group field sits in a wrapper the everyone checkbox hides", async () => {
+  const b = new TestBrowser(); await signIn(b, await seedUser({ admin: true })); await createGroup(env.DB, { name: "ss" });
+  const body = await (await b.get("/admin/clients")).text();
+  expect(body).toMatch(/<div class="auth-group-field">.*name="group_id"/s);
+  expect(body).toContain('name="everyone"');
+});
