@@ -96,6 +96,9 @@ export function appJson(c: Client & { groupName?: string }) {
     group_id: c.allowedGroupId,
     group_name: c.groupName,
     mcp: c.mcp,
+    everyone: c.everyone,
+    launch_url: c.launchUrl,
+    has_logo: c.logo !== null,
     created_at: c.createdAt,
   };
 }
@@ -223,7 +226,9 @@ function clientError(err: unknown): never {
         "invalid-name": "name is required, up to 100 characters",
         "invalid-redirect": "redirect URIs must be absolute https URLs (http only on localhost), without # or user:password@",
         "invalid-group": "group_id must be an existing group",
-      }[err.key] ?? "invalid app",
+        "invalid-launch": "launch_url must be an absolute https URL (http only on localhost)",
+        "invalid-logo": "logo must be a data: URL of a PNG, SVG or WebP up to 64 KB",
+      }[err.key as string] ?? "invalid app",
     );
   }
   throw err;
@@ -242,6 +247,9 @@ export async function apiCreateApp(ctx: ServiceContext, input: Input) {
       postLogoutRedirectUris: strList(input, "post_logout_redirect_uris") ?? [],
       allowedGroupId: str(input, "group_id", { required: true, max: 64 })!,
       mcp: bool(input, "mcp") ?? false,
+      everyone: bool(input, "everyone") ?? false,
+      launchUrl: str(input, "launch_url", { max: 2048 }) ?? null,
+      logo: str(input, "logo", { max: 100_000 }) ?? null,
     });
     await audit(ctx.db, ctx.actor, "app.create", client.id);
     return { app: appJson(client), client_secret: secret };
@@ -259,6 +267,9 @@ export async function apiUpdateApp(ctx: ServiceContext, id: string, input: Input
       postLogoutRedirectUris: strList(input, "post_logout_redirect_uris") ?? client.postLogoutRedirectUris,
       allowedGroupId: str(input, "group_id", { max: 64 }) ?? client.allowedGroupId,
       mcp: bool(input, "mcp") ?? client.mcp,
+      everyone: bool(input, "everyone") ?? client.everyone,
+      launchUrl: input.launch_url === null ? null : (str(input, "launch_url", { max: 2048 }) ?? client.launchUrl),
+      logo: input.logo === null ? null : str(input, "logo", { max: 100_000 }),
     });
   } catch (err) {
     clientError(err);

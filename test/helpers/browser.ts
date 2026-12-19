@@ -47,6 +47,18 @@ export class TestBrowser {
     return this.send(path, { method: "POST", headers, body: JSON.stringify(body) });
   }
 
+  /** A multipart form post (file uploads); adds the CSRF field and Origin like postForm. */
+  async postMultipart(path: string, form: FormData): Promise<Response> {
+    await this.ensureCsrf();
+    form.set("csrf", this.jar.get("__Host-csrf")!);
+    const body = new Response(form);
+    return this.send(path, {
+      method: "POST",
+      headers: { "Content-Type": body.headers.get("Content-Type")!, ...this.originHeader(undefined) },
+      body: await body.arrayBuffer(),
+    });
+  }
+
   private originHeader(origin: string | null | undefined): Record<string, string> {
     if (origin === null) return {};
     return { Origin: origin ?? new URL(this.base).origin };
@@ -56,7 +68,7 @@ export class TestBrowser {
     if (!this.jar.has("__Host-csrf")) await this.get("/signin");
   }
 
-  private async send(path: string, init: { method: string; headers: Record<string, string>; body?: string }): Promise<Response> {
+  private async send(path: string, init: { method: string; headers: Record<string, string>; body?: BodyInit }): Promise<Response> {
     const headers = new Headers(init.headers);
     if (this.jar.size > 0) headers.set("Cookie", [...this.jar].map(([k, v]) => `${k}=${v}`).join("; "));
     const res = await exports.default.fetch(new Request(new URL(path, this.base), { ...init, headers, redirect: "manual" }));

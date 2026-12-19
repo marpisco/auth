@@ -109,3 +109,28 @@ main.d-shell:has(.auth-wide) {
 .ssh-pass {
   color: transparent;
 }
+
+/* /account: apps the user can open */
+.auth-apps {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.auth-apps a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.auth-logo {
+  display: inline-block;
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  flex: none;
+}
+span.auth-logo {
+  border: 1px solid var(--border);
+}

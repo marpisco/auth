@@ -1,6 +1,8 @@
 import { button, escapeHtml, field, table, section } from "@marpisco/design";
 import type { RegistrationResponseJSON } from "@simplewebauthn/server";
 import { COOKIES } from "../config";
+import { listUserApps } from "../db/clients";
+import { logoVersion } from "../lib/logo";
 import { challengeCookie, createChallenge, takeChallenge } from "../db/challenges";
 import { deletePasskey, getPasskeyByCredentialId, insertPasskey, listPasskeys } from "../db/passkeys";
 import { deleteOtherSessions } from "../db/sessions";
@@ -29,6 +31,21 @@ const NOTICES: NoticeMap = {
 
 const MIN_PASSWORD = 12;
 const MAX_PASSWORD = 128;
+
+/** The apps this user can open, with their logos. */
+async function appsSection(c: Ctx): Promise<string> {
+  const apps = await listUserApps(c.env.DB, c.session!.userId);
+  if (apps.length === 0) return "";
+  const items = await Promise.all(
+    apps.map(async (app) => {
+      const img = app.logo
+        ? `<img class="auth-logo" src="/apps/${encodeURIComponent(app.id)}/logo?v=${await logoVersion(app.logo)}" alt="">`
+        : `<span class="auth-logo" aria-hidden="true"></span>`;
+      return `<li><a href="${escapeHtml(app.launchUrl ?? "#")}">${img}<span>${escapeHtml(app.name)}</span></a></li>`;
+    }),
+  );
+  return section({ command: "ls apps", html: `<ul class="auth-apps">${items.join("")}</ul>` });
+}
 
 /** Shown only when an admin allowed this user a password. */
 function passwordSection(c: Ctx): string {
@@ -90,6 +107,7 @@ async function page(c: Ctx): Promise<Response> {
   const body =
     `<h1>account</h1>${noticeFromQuery(c, NOTICES)}` +
     section({ command: "whoami", html: profile }) +
+    (await appsSection(c)) +
     section({ command: "ls passkeys", html: passkeyTable }) +
     section({ command: "passkey add", html: add }) +
     passwordSection(c);

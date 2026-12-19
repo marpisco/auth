@@ -3,7 +3,7 @@ import {
   createClient, deleteClient, getClient, InvalidClientError, listClients, rotateClientSecret, updateClient, type Client,
 } from "../../db/clients";
 import { listGroups } from "../../db/groups";
-import { readForm } from "../../lib/body";
+import { LOGO_MAX_BYTES, logoDataUrl, logoVersion } from "../../lib/logo";
 import { redirect } from "../../lib/http";
 import type { Ctx, Route } from "../../lib/router";
 import { adminPage, checkboxField, selectField, textareaField } from "../../views/admin";
@@ -16,24 +16,61 @@ const NOTICES: NoticeMap = {
   "invalid-redirect": { kind: "error", text: "every redirect uri must be an absolute https url (http only on localhost), without # or user:password@. at least one return address is needed." },
   "invalid-group": { kind: "error", text: "pick an existing group." },
   "duplicate-client": { kind: "error", text: "a client with that id already exists." },
+  "invalid-launch": { kind: "error", text: "the launch url must be an absolute https url (http only on localhost)." },
+  "invalid-logo": { kind: "error", text: "the logo must be a png, svg or webp of at most 64 KB." },
   updated: { kind: "success", text: "client updated." },
   deleted: { kind: "success", text: "client deleted." },
 };
 
-function lines(v: string | null): string[] {
-  return (v ?? "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+function lines(v: string | File | null): string[] {
+  return (typeof v === "string" ? v : "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+}
+
+function text(form: FormData, name: string): string {
+  const v = form.get(name);
+  return typeof v === "string" ? v : "";
+}
+
+/** The uploaded logo as a data URL; undefined when no file was sent. Throws for a wrong type or size. */
+async function uploadedLogo(form: FormData): Promise<string | undefined> {
+  const file = form.get("logo");
+  if (!(file instanceof File) || file.size === 0) return undefined;
+  if (file.size > LOGO_MAX_BYTES) throw new InvalidClientError("invalid-logo");
+  const logo = logoDataUrl(file.type, new Uint8Array(await file.arrayBuffer()));
+  if (!logo) throw new InvalidClientError("invalid-logo");
+  return logo;
+}
+
+/** Fields shared by create and update; the form posts multipart because of the logo file. */
+async function readClientFields(form: FormData) {
+  return {
+    name: text(form, "name"),
+    redirectUris: lines(form.get("redirect_uris")),
+    postLogoutRedirectUris: lines(form.get("post_logout_redirect_uris")),
+    allowedGroupId: text(form, "group_id"),
+    mcp: text(form, "mcp") === "1",
+    everyone: text(form, "everyone") === "1",
+    launchUrl: text(form, "launch_url").trim() || null,
+  };
 }
 
 async function clientForm(c: Ctx, action: string, client: Client | null): Promise<string> {
   const groups = await listGroups(c.env.DB);
   const id = client ? "" : field({ label: "client id", name: "client_id", required: true, hint: "a-z, 0-9 and -, e.g. ss", autocomplete: "off" });
   return (
-    `<form method="post" action="${escapeHtml(action)}">${csrfField(c.csrf)}${id}` +
+    `<form method="post" action="${escapeHtml(action)}" enctype="multipart/form-data">${csrfField(c.csrf)}${id}` +
     field({ label: "name", name: "name", value: client?.name, required: true, autocomplete: "off" }) +
     textareaField({ label: "redirect uris", name: "redirect_uris", value: client?.redirectUris.join("\n"), hint: "one per line, exact match" }) +
     textareaField({ label: "post-logout redirect uris", name: "post_logout_redirect_uris", value: client?.postLogoutRedirectUris.join("\n"), hint: "one per line, optional" }) +
     selectField({ label: "allowed group", name: "group_id", options: groups.map((g) => ({ value: g.id, label: g.name, selected: g.id === client?.allowedGroupId })) }) +
+    checkboxField({ label: "open to everyone (any active user; the group is then not used)", name: "everyone", checked: client?.everyone }) +
     checkboxField({ label: "mcp client (admins only; its access tokens open /mcp)", name: "mcp", checked: client?.mcp }) +
+    field({ label: "launch url", name: "launch_url", value: client?.launchUrl ?? undefined, autocomplete: "off", hint: "optional; listed on users' account page" }) +
+    `<div class="d-field"><label class="d-label" for="f-logo">logo</label><input class="d-input" id="f-logo" name="logo" type="file" accept="image/png,image/svg+xml,image/webp" aria-describedby="f-logo-hint"><p class="d-hint" id="f-logo-hint">png, svg or webp, up to 64 KB</p></div>` +
+    (client?.logo
+      ? `<p><img class="auth-logo" src="/apps/${encodeURIComponent(client.id)}/logo?v=${await logoVersion(client.logo)}" alt=""></p>` +
+        checkboxField({ label: "remove logo", name: "remove_logo" })
+      : "") +
     `<p>${button({ label: client ? "save" : "create client", type: "submit", variant: "primary" })}</p></form>`
   );
 }
@@ -55,7 +92,7 @@ async function list(c: Ctx): Promise<Response> {
     `<a href="/admin/clients/${encodeURIComponent(cl.id)}"><code>${escapeHtml(cl.id)}</code></a>`,
     escapeHtml(cl.name),
     cl.redirectUris.map(escapeHtml).join("<br>"),
-    `<code>${escapeHtml(cl.groupName)}</code>`,
+    cl.everyone ? "everyone" : `<code>${escapeHtml(cl.groupName)}</code>`,
   ]);
   const body =
     table({ columns: ["client id", "name", "redirect uris", "group"], rows, empty: "no clients" }) +
@@ -64,15 +101,12 @@ async function list(c: Ctx): Promise<Response> {
 }
 
 async function create(c: Ctx): Promise<Response> {
-  const form = await readForm(c.request);
+  const form = await c.request.formData();
   try {
     const { client, secret } = await createClient(c.env.DB, {
-      id: (form.get("client_id") ?? "").trim(),
-      name: form.get("name") ?? "",
-      redirectUris: lines(form.get("redirect_uris")),
-      postLogoutRedirectUris: lines(form.get("post_logout_redirect_uris")),
-      allowedGroupId: form.get("group_id") ?? "",
-      mcp: form.get("mcp") === "1",
+      ...(await readClientFields(form)),
+      id: text(form, "client_id").trim(),
+      logo: (await uploadedLogo(form)) ?? null,
     });
     return secretPage(c, client, secret);
   } catch (err) {
@@ -99,15 +133,10 @@ async function update(c: Ctx): Promise<Response> {
   const client = await getClient(c.env.DB, c.params.id);
   if (!client) return errorPage(c, 404, "not found", "that client doesn't exist.");
   const base = `/admin/clients/${encodeURIComponent(client.id)}`;
-  const form = await readForm(c.request);
+  const form = await c.request.formData();
   try {
-    await updateClient(c.env.DB, client.id, {
-      name: form.get("name") ?? "",
-      redirectUris: lines(form.get("redirect_uris")),
-      postLogoutRedirectUris: lines(form.get("post_logout_redirect_uris")),
-      allowedGroupId: form.get("group_id") ?? "",
-      mcp: form.get("mcp") === "1",
-    });
+    const logo = text(form, "remove_logo") === "1" ? null : await uploadedLogo(form);
+    await updateClient(c.env.DB, client.id, { ...(await readClientFields(form)), logo });
   } catch (err) {
     if (err instanceof InvalidClientError) return redirect(`${base}?notice=${err.key}`);
     throw err;
