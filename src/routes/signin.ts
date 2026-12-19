@@ -1,12 +1,92 @@
-import { html } from "../lib/http";
-import type { Route } from "../lib/router";
+import { escapeHtml, field } from "@marpisco/design";
+import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
+import { isoBase64URL } from "@simplewebauthn/server/helpers";
+import { COOKIES } from "../config";
+import { challengeCookie, createChallenge, takeChallenge } from "../db/challenges";
+import { getPasskeyByCredentialId, listPasskeys, recordPasskeyUse } from "../db/passkeys";
+import { createSession, sessionCookie } from "../db/sessions";
+import { getUser, getUserByEmail } from "../db/users";
+import { readJson, str } from "../lib/body";
+import { clearCookie, parseCookies } from "../lib/cookies";
+import { html, json, redirect, safeReturnTo } from "../lib/http";
+import type { Ctx, Route } from "../lib/router";
+import { nowS } from "../lib/time";
 import { layout } from "../views/layout";
+import { PASSKEY_SCRIPT, passkeyButton } from "../views/passkey";
+import { authenticationOptions, verifyAuthentication } from "../webauthn";
 
-// Placeholder until the passkey sign-in (Task 6).
+type FailReason = "no_challenge" | "unknown_credential" | "user_handle" | "disabled" | "verify_failed";
+
+function fail(reason: FailReason): Response {
+  console.log(JSON.stringify({ event: "signin_failed", reason }));
+  const res = json({ error: "sign-in failed. try again." }, { status: 400 });
+  res.headers.append("Set-Cookie", clearCookie(COOKIES.challenge));
+  return res;
+}
+
+function decodeUserHandle(handle: string): string | null {
+  try {
+    return isoBase64URL.toUTF8String(handle);
+  } catch {
+    return null;
+  }
+}
+
+async function page(c: Ctx): Promise<Response> {
+  const returnTo = safeReturnTo(c.url.searchParams.get("return_to"), c.env.ISSUER);
+  if (c.session) return redirect(returnTo);
+  const body =
+    `<h1>sign in</h1>` +
+    `<p>use the passkey saved on this device or in your password manager.</p>` +
+    `<form data-passkey-form>${field({ label: "email (only if your device asks)", name: "email", type: "email", autocomplete: "username webauthn" })}` +
+    `<input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}"></form>` +
+    passkeyButton({ kind: "get", label: "sign in with a passkey", options: "/signin/options", verify: "/signin/verify" }) +
+    `<p class="muted">no passkey yet? ask Marco for a setup link.</p>`;
+  return html(layout({ title: "sign in", body, path: "/signin", csrf: c.csrf, scripts: [PASSKEY_SCRIPT] }));
+}
+
+async function options(c: Ctx): Promise<Response> {
+  const body = await readJson(c.request);
+  const email = str(body?.email)?.trim();
+  const user = email ? await getUserByEmail(c.env.DB, email) : null;
+  const allow = user && !user.disabled ? await listPasskeys(c.env.DB, user.id) : [];
+  const opts = await authenticationOptions(c.env, allow);
+  const id = await createChallenge(c.env.DB, { challenge: opts.challenge, purpose: "signin" });
+  return json(opts, { headers: { "Set-Cookie": challengeCookie(id) } });
+}
+
+async function verify(c: Ctx): Promise<Response> {
+  const db = c.env.DB;
+  const body = await readJson(c.request);
+  const challengeId = parseCookies(c.request.headers.get("Cookie")).get(COOKIES.challenge);
+  const challenge = challengeId ? await takeChallenge(db, challengeId, "signin", nowS()) : null;
+  if (!challenge) return fail("no_challenge");
+
+  const response = body?.response as AuthenticationResponseJSON | undefined;
+  if (!response || typeof response !== "object" || typeof response.id !== "string") return fail("unknown_credential");
+  const passkey = await getPasskeyByCredentialId(db, response.id);
+  if (!passkey) return fail("unknown_credential");
+
+  const handle = response.response?.userHandle;
+  if (handle && decodeUserHandle(handle) !== passkey.userId) return fail("user_handle");
+
+  const user = await getUser(db, passkey.userId);
+  if (!user || user.disabled) return fail("disabled");
+
+  const result = await verifyAuthentication(c.env, response, challenge.challenge, passkey);
+  if (!result) return fail("verify_failed");
+
+  const now = nowS();
+  await recordPasskeyUse(db, passkey.id, result.newCounter, now);
+  const { token } = await createSession(db, user.id, c.request.headers.get("User-Agent") ?? "");
+  const res = json({ redirect: safeReturnTo(str(body?.returnTo) ?? null, c.env.ISSUER) });
+  res.headers.append("Set-Cookie", sessionCookie(token));
+  res.headers.append("Set-Cookie", clearCookie(COOKIES.challenge));
+  return res;
+}
+
 export const signinRoutes: Route[] = [
-  {
-    method: "GET",
-    path: "/signin",
-    handler: async (c) => html(layout({ title: "sign in", body: "<h1>sign in</h1>", path: "/signin", csrf: c.csrf })),
-  },
+  { method: "GET", path: "/signin", handler: page },
+  { method: "POST", path: "/signin/options", handler: options },
+  { method: "POST", path: "/signin/verify", handler: verify },
 ];

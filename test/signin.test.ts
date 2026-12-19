@@ -1,0 +1,114 @@
+import type { PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/server";
+import { env } from "cloudflare:workers";
+import { expect, it } from "vitest";
+import { listPasskeys } from "../src/db/passkeys";
+import { setUserFlags } from "../src/db/users";
+import type { SoftAuthenticator } from "./helpers/authenticator";
+import { TestBrowser } from "./helpers/browser";
+import { enroll, seedUser, signIn } from "./helpers/seed";
+
+const FAILED = { error: "sign-in failed. try again." };
+
+async function signInWith(b: TestBrowser, a: SoftAuthenticator, body: object = {}, counter?: number) {
+  const opts = await (await b.postJson("/signin/options", body)).json<PublicKeyCredentialRequestOptionsJSON>();
+  return b.postJson("/signin/verify", { response: await a.authenticate(opts, { counter }), returnTo: "/account" });
+}
+
+it("sign-in page has the passkey button, no-store", async () => {
+  const r = await new TestBrowser().get("/signin?return_to=/admin/users");
+  expect(r.status).toBe(200);
+  expect(r.headers.get("cache-control")).toBe("no-store");
+  const body = await r.text();
+  expect(body).toContain('data-passkey="get"');
+  expect(body).toContain('value="/admin/users"');
+});
+it("discoverable sign-in creates a session", async () => {
+  const u = await seedUser(); const a = await enroll(new TestBrowser(), u); const b = new TestBrowser();
+  const r = await signInWith(b, a);
+  expect(r.status).toBe(200); expect(await r.json()).toEqual({ redirect: "/account" });
+  expect(b.cookie("__Host-session")).toBeTruthy();
+  expect(b.cookie("__Host-webauthn")).toBeUndefined();
+  expect((await listPasskeys(env.DB, u.id))[0].lastUsedAt).not.toBeNull();
+});
+it("unknown email gives the same options shape as no email", async () => {
+  const b = new TestBrowser();
+  const o = await (await b.postJson("/signin/options", { email: "nobody@x.test" })).json<PublicKeyCredentialRequestOptionsJSON>();
+  expect(o.allowCredentials ?? []).toEqual([]); expect(o.userVerification).toBe("required");
+  const none = await (await b.postJson("/signin/options", {})).json<PublicKeyCredentialRequestOptionsJSON>();
+  expect(Object.keys(none).sort()).toEqual(Object.keys(o).sort());
+});
+it("email fallback is case-insensitive and lists that user's passkeys", async () => {
+  const u = await seedUser({ email: "marco@x.test" }); const a = await enroll(new TestBrowser(), u);
+  const o = await (await new TestBrowser().postJson("/signin/options", { email: " MARCO@x.test " })).json<PublicKeyCredentialRequestOptionsJSON>();
+  expect(o.allowCredentials!.map((c) => c.id)).toEqual([a.credentialId]);
+});
+it("disabled user's email gives an empty list", async () => {
+  const u = await seedUser({ email: "d@x.test" }); await enroll(new TestBrowser(), u);
+  await setUserFlags(env.DB, u.id, { disabled: true });
+  const o = await (await new TestBrowser().postJson("/signin/options", { email: "d@x.test" })).json<PublicKeyCredentialRequestOptionsJSON>();
+  expect(o.allowCredentials ?? []).toEqual([]);
+});
+it("clone rule: synced 0/0 passes, non-increasing non-zero counter is refused", async () => {
+  const u = await seedUser(); const a = await enroll(new TestBrowser(), u);
+  expect((await signInWith(new TestBrowser(), a, {}, 0)).status).toBe(200);
+  expect((await signInWith(new TestBrowser(), a, {}, 5)).status).toBe(200);
+  const b = new TestBrowser();
+  expect((await signInWith(b, a, {}, 5)).status).toBe(400);
+  expect((await signInWith(b, a, {}, 0)).status).toBe(400);
+  expect(b.cookie("__Host-session")).toBeUndefined();
+  expect((await signInWith(new TestBrowser(), a, {}, 6)).status).toBe(200);
+});
+it("assertion without user verification is refused", async () => {
+  const u = await seedUser(); const a = await enroll(new TestBrowser(), u);
+  a.uv = false;
+  const b = new TestBrowser(); const r = await signInWith(b, a);
+  expect(r.status).toBe(400); expect(await r.json()).toEqual(FAILED);
+  expect(b.cookie("__Host-session")).toBeUndefined();
+});
+it("disabled user cannot sign in", async () => {
+  const u = await seedUser(); const a = await enroll(new TestBrowser(), u);
+  await setUserFlags(env.DB, u.id, { disabled: true });
+  const b = new TestBrowser(); const r = await signInWith(b, a);
+  expect(r.status).toBe(400); expect(b.cookie("__Host-session")).toBeUndefined();
+});
+it("challenge is single use", async () => {
+  const u = await seedUser(); const a = await enroll(new TestBrowser(), u); const b = new TestBrowser();
+  const opts = await (await b.postJson("/signin/options", {})).json<PublicKeyCredentialRequestOptionsJSON>();
+  const body = { response: await a.authenticate(opts), returnTo: "/account" };
+  const chl = b.cookie("__Host-webauthn")!;
+  expect((await b.postJson("/signin/verify", body)).status).toBe(200);
+  const replay = new TestBrowser(); replay.setCookie("__Host-webauthn", chl);
+  const r = await replay.postJson("/signin/verify", body);
+  expect(r.status).toBe(400); expect(replay.cookie("__Host-session")).toBeUndefined();
+});
+it("userHandle of another user is refused", async () => {
+  const u = await seedUser(); const a = await enroll(new TestBrowser(), u); const b = new TestBrowser();
+  const opts = await (await b.postJson("/signin/options", {})).json<PublicKeyCredentialRequestOptionsJSON>();
+  const response = await a.authenticate(opts);
+  response.response.userHandle = btoa("usr_00000000000000000000000000").replace(/=+$/, "");
+  expect((await b.postJson("/signin/verify", { response })).status).toBe(400);
+});
+it("no passkey / cancelled prompt: verify with no response → 400 and no session", async () => {
+  const b = new TestBrowser(); await b.postJson("/signin/options", {});
+  const r = await b.postJson("/signin/verify", {});
+  expect(r.status).toBe(400); expect(await r.json()).toEqual(FAILED);
+  expect(b.cookie("__Host-session")).toBeUndefined();
+});
+it("open redirect in returnTo falls back to /account", async () => {
+  const u = await seedUser(); const a = await enroll(new TestBrowser(), u); const b = new TestBrowser();
+  const opts = await (await b.postJson("/signin/options", {})).json<PublicKeyCredentialRequestOptionsJSON>();
+  const r = await b.postJson("/signin/verify", { response: await a.authenticate(opts), returnTo: "//evil.example" });
+  expect(await r.json()).toEqual({ redirect: "/account" });
+});
+it("returnTo keeps a local authorize URL", async () => {
+  const u = await seedUser(); const a = await enroll(new TestBrowser(), u); const b = new TestBrowser();
+  const opts = await (await b.postJson("/signin/options", {})).json<PublicKeyCredentialRequestOptionsJSON>();
+  const r = await b.postJson("/signin/verify", { response: await a.authenticate(opts), returnTo: "/oauth2/authorize?client_id=ss" });
+  expect(await r.json()).toEqual({ redirect: "/oauth2/authorize?client_id=ss" });
+});
+it("signed-in GET /signin goes to return_to", async () => {
+  const b = new TestBrowser(); await signIn(b, await seedUser());
+  const r = await b.get("/signin?return_to=/admin/users");
+  expect(r.status).toBe(303); expect(r.headers.get("location")).toBe("/admin/users");
+  expect((await b.get("/signin?return_to=https://evil.example/")).headers.get("location")).toBe("/account");
+});
