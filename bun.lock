@@ -5,6 +5,7 @@
     "": {
       "name": "auth",
       "dependencies": {
+        "@marpisco/design": "github:marpisco/design#v0.2.2",
         "@simplewebauthn/server": "^14",
         "jose": "^6",
       },
@@ -157,6 +158,8 @@
     "@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.31", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.1.0", "@jridgewell/sourcemap-codec": "^1.4.14" } }, "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw=="],
 
     "@levischuck/tiny-cbor": ["@levischuck/tiny-cbor@0.2.13", "", {}, "sha512-cGi6gJbe8/gC11KLNeBSUlq6jyuPTO4xQWka+8xn3m3JROdW062nu/x156z/7N4TnhMMBKSNOOpNw7++prLr5Q=="],
+
+    "@marpisco/design": ["@marpisco/design@github:marpisco/design#d6ff050", {}, "marpisco-design-d6ff050", "sha512-x86lilsQd4E0CHY4Uvpp3v+cGOv5WsLfzTCdK1bL5s+I8HtXtzvE+BY6OGgyfvICx/Xq8wS81ak4E9mdY+fJsQ=="],
 
     "@oxc-project/types": ["@oxc-project/types@0.163.0", "", {}, "sha512-qhrnX/CaAe5hmDfzReWpZifJ7hJ7hfR4ChsDF355GjyoQAJjB2wXy5aFvJqpNCu1sEevUO45REl7JgtF1X+y8w=="],
 

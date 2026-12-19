@@ -1,4 +1,4 @@
-import { button, escapeHtml, field, table, terminalWindow } from "@marpisco/design";
+import { button, escapeHtml, field, table, section } from "@marpisco/design";
 import {
   addMember, createGroup, deleteGroup, DuplicateGroupError, getGroup, GroupInUseError,
   InvalidGroupNameError, listGroups, listMembers, removeMember,
@@ -33,7 +33,7 @@ async function list(c: Ctx): Promise<Response> {
     field({ label: "name", name: "name", required: true, hint: "a-z, 0-9 and -, up to 32 characters; apps see it in the groups claim", autocomplete: "off" }) +
     field({ label: "description", name: "description", autocomplete: "off" }) +
     `<p>${button({ label: "create group", type: "submit", variant: "primary" })}</p></form>`;
-  const body = table({ columns: ["name", "description", "members"], rows, empty: "no groups" }) + terminalWindow({ title: "new group", html: create });
+  const body = table({ columns: ["name", "description", "members"], rows, empty: "no groups" }) + section({ command: "group add", html: create });
   return adminPage(c, { title: "groups", section: "groups", body, notices: NOTICES });
 }
 
@@ -69,8 +69,8 @@ async function detail(c: Ctx): Promise<Response> {
   const body =
     (group.description ? `<p>${escapeHtml(group.description)}</p>` : "") +
     table({ columns: ["email", "name", ""], rows, empty: "no members" }) +
-    terminalWindow({ title: "add member", html: add }) +
-    terminalWindow({ title: "delete group", html: postButton({ action: `${base}/delete`, label: "delete group", csrf: c.csrf, variant: "danger" }) });
+    section({ command: "group member add", html: add }) +
+    section({ command: "group rm", html: postButton({ action: `${base}/delete`, label: "delete group", csrf: c.csrf, variant: "danger" }) });
   return adminPage(c, { title: `group ${group.name}`, section: "groups", body, notices: NOTICES });
 }
 

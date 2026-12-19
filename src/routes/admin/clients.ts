@@ -1,4 +1,4 @@
-import { button, escapeHtml, field, notice, table, terminalWindow } from "@marpisco/design";
+import { button, escapeHtml, field, notice, table, section } from "@marpisco/design";
 import {
   createClient, deleteClient, getClient, InvalidClientError, listClients, rotateClientSecret, updateClient, type Client,
 } from "../../db/clients";
@@ -40,8 +40,8 @@ async function clientForm(c: Ctx, action: string, client: Client | null): Promis
 function secretPage(c: Ctx, client: { id: string }, secret: string): Response {
   const body =
     notice({ kind: "info", html: "<p>copy the client secret now, it is shown only once. store it as the app's secret.</p>" }) +
-    terminalWindow({
-      title: `client ${client.id}`,
+    section({
+      command: `client show ${client.id}`,
       html: `<p><span class="muted">client_id</span> <code>${escapeHtml(client.id)}</code></p><p><span class="muted">client_secret</span> <code data-secret="${escapeHtml(secret)}">${escapeHtml(secret)}</code></p>`,
     }) +
     `<p><a href="/admin/clients">back to clients</a></p>`;
@@ -58,7 +58,7 @@ async function list(c: Ctx): Promise<Response> {
   ]);
   const body =
     table({ columns: ["client id", "name", "redirect uris", "group"], rows, empty: "no clients" }) +
-    terminalWindow({ title: "new client", html: await clientForm(c, "/admin/clients", null) });
+    section({ command: "client add", html: await clientForm(c, "/admin/clients", null) });
   return adminPage(c, { title: "clients", section: "clients", body, notices: NOTICES });
 }
 
@@ -84,12 +84,12 @@ async function edit(c: Ctx): Promise<Response> {
   if (!client) return errorPage(c, 404, "not found", "that client doesn't exist.");
   const base = `/admin/clients/${encodeURIComponent(client.id)}`;
   const body =
-    terminalWindow({ title: "settings", html: await clientForm(c, base, client) }) +
-    terminalWindow({
-      title: "secret",
+    section({ command: "client edit", html: await clientForm(c, base, client) }) +
+    section({
+      command: "client secret",
       html: `<p>the secret is stored hashed and can't be shown again. a new one replaces it at once.</p>${postButton({ action: `${base}/secret`, label: "new secret", csrf: c.csrf })}`,
     }) +
-    terminalWindow({ title: "delete client", html: postButton({ action: `${base}/delete`, label: "delete client", csrf: c.csrf, variant: "danger" }) });
+    section({ command: "client rm", html: postButton({ action: `${base}/delete`, label: "delete client", csrf: c.csrf, variant: "danger" }) });
   return adminPage(c, { title: `client ${client.id}`, section: "clients", body, notices: NOTICES });
 }
 

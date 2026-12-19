@@ -1,4 +1,4 @@
-import { escapeHtml, field, table, terminalWindow } from "@marpisco/design";
+import { escapeHtml, field, table, section } from "@marpisco/design";
 import type { RegistrationResponseJSON } from "@simplewebauthn/server";
 import { COOKIES } from "../config";
 import { challengeCookie, createChallenge, takeChallenge } from "../db/challenges";
@@ -46,9 +46,9 @@ async function page(c: Ctx): Promise<Response> {
     passkeyButton({ kind: "create", label: "add a passkey", options: "/account/passkeys/options", verify: "/account/passkeys/verify" });
   const body =
     `<h1>account</h1>${noticeFromQuery(c, NOTICES)}` +
-    terminalWindow({ title: "whoami", html: profile }) +
-    terminalWindow({ title: "passkeys", html: passkeyTable }) +
-    terminalWindow({ title: "add a passkey", html: add });
+    section({ command: "whoami", html: profile }) +
+    section({ command: "ls passkeys", html: passkeyTable }) +
+    section({ command: "passkey add", html: add });
   return html(layout({ title: "account", body, user, path: "/account", csrf: c.csrf, scripts: [PASSKEY_SCRIPT] }));
 }
 

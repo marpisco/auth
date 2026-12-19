@@ -1,4 +1,4 @@
-import { button, escapeHtml, field, notice, table, terminalWindow } from "@marpisco/design";
+import { button, escapeHtml, field, notice, table, section } from "@marpisco/design";
 import { deleteSessionsForUser } from "../../db/sessions";
 import { createSetupLink, setupUrl } from "../../db/setupLinks";
 import { createUser, DuplicateEmailError, getUser, listUsers, setUserFlags, type User } from "../../db/users";
@@ -23,7 +23,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+$/;
 function oneTimeLink(c: Ctx, user: User, url: string): Response {
   const body =
     notice({ kind: "info", html: "<p>copy it now, it is shown only once. it works once and expires in 7 days.</p>" }) +
-    terminalWindow({ title: `setup link for ${user.email}`, html: `<p><code data-setup-url>${escapeHtml(url)}</code></p>` }) +
+    section({ command: `setup-link ${user.email}`, html: `<p><code data-setup-url>${escapeHtml(url)}</code></p>` }) +
     `<p><a href="/admin/users">back to users</a></p>`;
   return adminPage(c, { title: "setup link", section: "users", body });
 }
@@ -55,7 +55,7 @@ async function list(c: Ctx): Promise<Response> {
     `<p>${button({ label: "create user and setup link", type: "submit", variant: "primary" })}</p></form>`;
   const body =
     table({ columns: ["user", "role", ""], rows, empty: "no users" }) +
-    terminalWindow({ title: "new user", html: create });
+    section({ command: "user add", html: create });
   return adminPage(c, { title: "users", section: "users", body, notices: NOTICES });
 }
 
