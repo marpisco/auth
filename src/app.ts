@@ -7,6 +7,7 @@ import { matchRoute, type Ctx, type Route } from "./lib/router";
 import { nowS } from "./lib/time";
 import { randomToken } from "./lib/tokens";
 import { accountRoutes } from "./routes/account";
+import { adminClientRoutes } from "./routes/admin/clients";
 import { adminGroupRoutes } from "./routes/admin/groups";
 import { adminSessionRoutes } from "./routes/admin/sessions";
 import { adminSetupLinkRoutes } from "./routes/admin/setupLinks";
@@ -23,6 +24,7 @@ const routes: Route[] = [
   ...accountRoutes,
   ...adminUserRoutes,
   ...adminGroupRoutes,
+  ...adminClientRoutes,
   ...adminSetupLinkRoutes,
   ...adminSessionRoutes,
 ];

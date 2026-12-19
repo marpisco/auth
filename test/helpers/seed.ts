@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { createClient, type Client } from "../../src/db/clients";
 import type { PublicKeyCredentialCreationOptionsJSON } from "@simplewebauthn/server";
 import { createSetupLink } from "../../src/db/setupLinks";
 import { SoftAuthenticator } from "./authenticator";
@@ -40,4 +41,17 @@ export async function enroll(browser: TestBrowser, user: User, auth?: SoftAuthen
   const res = await browser.postJson(`/setup/${token}/verify`, { response: await a.register(opts), name: "passkey" });
   if (res.status !== 200) throw new Error(`enroll failed: ${res.status}`);
   return a;
+}
+
+export async function seedClient(
+  opts: { id?: string; group?: string; redirectUris?: string[]; postLogoutRedirectUris?: string[] } = {},
+): Promise<{ client: Client; secret: string }> {
+  const group = await ensureGroup(opts.group ?? "ss");
+  return createClient(env.DB, {
+    id: opts.id ?? "ss",
+    name: opts.id ?? "screenshots",
+    redirectUris: opts.redirectUris ?? ["https://ss.nvld.dev/auth/callback"],
+    postLogoutRedirectUris: opts.postLogoutRedirectUris ?? ["https://ss.nvld.dev/"],
+    allowedGroupId: group.id,
+  });
 }
