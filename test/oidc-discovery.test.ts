@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
-import { signJwt, verifyOwnJwt } from "../src/oidc/keys";
+import { getSigningKey, signJwt, verifyOwnJwt } from "../src/oidc/keys";
 import { nowS } from "../src/lib/time";
 import { TestBrowser } from "./helpers/browser";
 
@@ -43,4 +43,14 @@ it("expired token: rejected unless ignoreExpiry", async () => {
   const t = await signJwt(env, { iss: env.ISSUER, sub: "usr_x", exp: nowS() - 10 }, "JWT");
   expect(await verifyOwnJwt(env, t, { typ: "JWT" })).toBeNull();
   expect(await verifyOwnJwt(env, t, { typ: "JWT", ignoreExpiry: true })).toMatchObject({ sub: "usr_x" });
+});
+it.each([
+  ['{"kty":"EC","d":"SECRETPART', "broken JSON"],
+  ['{"kty":"EC","crv":"P-256","d":"SECRETPART","x":"bad","y":"bad"}', "bad key"],
+  ["SECRETPART", "not JSON"],
+])("a bad SIGNING_KEY fails with a fixed message that holds no part of it (%s, %s)", async (secret) => {
+  const err = await getSigningKey({ ...env, SIGNING_KEY: secret }).then(() => null, (e: unknown) => e as Error);
+  expect(err?.message).toBe("SIGNING_KEY is not a valid P-256 private JWK");
+  expect(String(err?.stack ?? "")).not.toContain("SECRETPART");
+  expect(JSON.stringify(err, Object.getOwnPropertyNames(err ?? {}))).not.toContain("SECRETPART");
 });

@@ -10,9 +10,20 @@ interface SigningKey {
 // Derived from the immutable SIGNING_KEY secret, so safe to keep per isolate.
 const cache = new Map<string, Promise<SigningKey>>();
 
+const BAD_KEY = "SIGNING_KEY is not a valid P-256 private JWK";
+
+/** Parse errors quote their input, so any failure becomes one fixed message (no cause) that holds nothing of the key. */
 async function load(secret: string): Promise<SigningKey> {
+  try {
+    return await parse(secret);
+  } catch {
+    throw new Error(BAD_KEY);
+  }
+}
+
+async function parse(secret: string): Promise<SigningKey> {
   const jwk = JSON.parse(secret) as JWK;
-  if (jwk.kty !== "EC" || jwk.crv !== "P-256" || !jwk.d) throw new Error("SIGNING_KEY is not a P-256 private JWK");
+  if (jwk.kty !== "EC" || jwk.crv !== "P-256" || !jwk.d) throw new Error(BAD_KEY);
   const publicPart = { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y };
   const kid = await calculateJwkThumbprint(publicPart);
   const publicJwk: JWK = { ...publicPart, alg: "ES256", use: "sig", kid };
