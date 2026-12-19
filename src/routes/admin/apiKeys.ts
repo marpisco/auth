@@ -1,11 +1,14 @@
 import { button, escapeHtml, field, notice, section, table } from "@marpisco/design";
-import { createApiKey, listApiKeys, revokeApiKey } from "../../db/apiKeys";
+import { apiKeyExists, listApiKeys, prepareApiKey, revokeApiKeyStatement } from "../../db/apiKeys";
+import { auditStatement, type Actor } from "../../db/audit";
 import { readForm } from "../../lib/body";
 import { redirect } from "../../lib/http";
 import type { Ctx, Route } from "../../lib/router";
 import { adminPage } from "../../views/admin";
 import { formatTime, type NoticeMap } from "../../views/format";
-import { csrfField, postButton } from "../../views/layout";
+import { csrfField, errorPage, postButton } from "../../views/layout";
+
+const sessionActor = (c: Ctx): Actor => ({ userId: c.session!.userId, via: "session" });
 
 const NOTICES: NoticeMap = { revoked: { kind: "success", text: "key revoked." } };
 
@@ -30,7 +33,8 @@ async function list(c: Ctx): Promise<Response> {
 
 async function create(c: Ctx): Promise<Response> {
   const label = (await readForm(c.request)).get("label") ?? "";
-  const { key, apiKey } = await createApiKey(c.env.DB, { ownerId: c.session!.userId, label });
+  const { key, apiKey, statement } = await prepareApiKey(c.env.DB, { ownerId: c.session!.userId, label });
+  await c.env.DB.batch([statement, auditStatement(c.env.DB, sessionActor(c), "api_key.create", apiKey.id)]);
   const body =
     notice({ kind: "info", html: "<p>copy the key now, it is shown only once.</p>" }) +
     section({
@@ -42,7 +46,8 @@ async function create(c: Ctx): Promise<Response> {
 }
 
 async function revoke(c: Ctx): Promise<Response> {
-  await revokeApiKey(c.env.DB, c.params.id);
+  if (!(await apiKeyExists(c.env.DB, c.params.id))) return errorPage(c, 404, "not found", "that key doesn't exist.");
+  await c.env.DB.batch([revokeApiKeyStatement(c.env.DB, c.params.id), auditStatement(c.env.DB, sessionActor(c), "api_key.revoke", c.params.id)]);
   return redirect("/admin/api-keys?notice=revoked");
 }
 

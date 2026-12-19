@@ -77,8 +77,16 @@ export async function listSessions(db: D1Database): Promise<(Session & { userAge
   });
 }
 
+export function deleteSessionStatement(db: D1Database, id: string): D1PreparedStatement {
+  return db.prepare("DELETE FROM sessions WHERE id = ?").bind(id);
+}
+
 export async function deleteSession(db: D1Database, id: string): Promise<void> {
-  await db.prepare("DELETE FROM sessions WHERE id = ?").bind(id).run();
+  await deleteSessionStatement(db, id).run();
+}
+
+export async function sessionExists(db: D1Database, id: string): Promise<boolean> {
+  return (await db.prepare("SELECT 1 AS x FROM sessions WHERE id = ?").bind(id).first()) !== null;
 }
 
 export async function deleteSessionsForUser(db: D1Database, userId: string): Promise<void> {

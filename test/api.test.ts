@@ -65,6 +65,34 @@ describe("API keys", () => {
   });
 });
 
+describe("M5 audit details", () => {
+  it("user.create records the admin flag", async () => {
+    const { key } = await adminKey();
+    await api(key, "POST", "/users", { email: "boss@x.test", name: "Boss", admin: true });
+    expect((await auditRows()).map((r) => r.action)).toEqual(["user.create:admin"]);
+  });
+  it("deleting things that don't exist is a 404 and writes no audit row", async () => {
+    const { key } = await adminKey(); const u = await seedUser(); const g = await createGroup(env.DB, { name: "family" });
+    expect((await api(key, "DELETE", "/sessions/ses_nope")).status).toBe(404);
+    expect((await api(key, "DELETE", "/setup-links/sul_nope")).status).toBe(404);
+    expect((await api(key, "DELETE", `/groups/${g.id}/members/${u.id}`)).status).toBe(404);
+    expect((await api(key, "DELETE", "/groups/grp_nope")).status).toBe(404);
+    expect(await auditRows()).toEqual([]);
+  });
+  it("API keys created and revoked on the admin page are audited (via session)", async () => {
+    const me = await seedUser({ admin: true }); const b = new TestBrowser(); await signIn(b, me);
+    await b.postForm("/admin/api-keys", { label: "k" });
+    const id = (await env.DB.prepare("SELECT id FROM api_keys").first<{ id: string }>())!.id;
+    await b.postForm(`/admin/api-keys/${id}/revoke`, {});
+    expect(await auditRows()).toEqual([
+      { actor: me.id, via: "session", action: "api_key.create", target: id },
+      { actor: me.id, via: "session", action: "api_key.revoke", target: id },
+    ]);
+    expect((await b.postForm("/admin/api-keys/key_nope/revoke", {})).status).toBe(404);
+    expect(await auditRows()).toHaveLength(2);
+  });
+});
+
 describe("/api/v1", () => {
   it("users: list, create (setup URL once), update, setup link; every write audited without secrets", async () => {
     const { admin, key } = await adminKey();
@@ -90,7 +118,7 @@ describe("/api/v1", () => {
     const { setup_url } = await link.json<{ setup_url: string }>();
 
     const rows = await auditRows();
-    expect(rows.map((r) => r.action)).toEqual(["user.create", "user.update", "setup_link.create"]);
+    expect(rows.map((r) => r.action)).toEqual(["user.create", "user.update:name,admin,password_allowed", "setup_link.create"]);
     expect(rows.every((r) => r.actor === admin.id && r.via.startsWith("api-key:"))).toBe(true);
     const all = JSON.stringify(rows);
     expect(all).not.toContain(setup_url.split("/").pop()!); expect(all).not.toContain(c.setup_url.split("/").pop()!);

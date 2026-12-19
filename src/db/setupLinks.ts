@@ -64,8 +64,16 @@ export async function listSetupLinks(db: D1Database): Promise<(SetupLink & { ema
   return results.map((r) => ({ ...toSetupLink(r), email: r.email }));
 }
 
+export function deleteSetupLinkStatement(db: D1Database, id: string): D1PreparedStatement {
+  return db.prepare("DELETE FROM setup_links WHERE id = ?").bind(id);
+}
+
 export async function deleteSetupLink(db: D1Database, id: string): Promise<void> {
-  await db.prepare("DELETE FROM setup_links WHERE id = ?").bind(id).run();
+  await deleteSetupLinkStatement(db, id).run();
+}
+
+export async function setupLinkExists(db: D1Database, id: string): Promise<boolean> {
+  return (await db.prepare("SELECT 1 AS x FROM setup_links WHERE id = ?").bind(id).first()) !== null;
 }
 
 export function setupUrl(issuer: string, token: string): string {

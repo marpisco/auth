@@ -104,7 +104,7 @@ describe("MCP endpoint", () => {
     expect(await env.DB.prepare("SELECT id FROM sessions WHERE id = ?").bind(sid).first()).toBeNull();
     const actions = (await env.DB.prepare("SELECT action FROM audit_log ORDER BY id").all<{ action: string }>()).results.map((r) => r.action);
     expect(actions).toEqual([
-      "user.create", "user.update", "setup_link.create", "user.update", "group.create", "member.add", "member.remove",
+      "user.create", "user.update:name", "setup_link.create", "user.update:password_allowed", "group.create", "member.add", "member.remove",
       "app.create", "session.revoke",
     ]);
   });

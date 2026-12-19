@@ -36,8 +36,11 @@ function toApiKey(r: ApiKeyRow): ApiKey {
 
 export const API_KEY_PREFIX = "ak_";
 
-/** A new key "ak_" + 43 random characters. Only its SHA-256 is stored; the key is returned once. */
-export async function createApiKey(db: D1Database, input: { ownerId: string; label: string }): Promise<{ key: string; apiKey: ApiKey }> {
+/** A new key "ak_" + 43 random characters and its INSERT. Only its SHA-256 is stored; the key is returned once. */
+export async function prepareApiKey(
+  db: D1Database,
+  input: { ownerId: string; label: string },
+): Promise<{ key: string; apiKey: ApiKey; statement: D1PreparedStatement }> {
   const random = randomToken();
   const key = `${API_KEY_PREFIX}${random}`;
   const apiKey: ApiKey = {
@@ -49,10 +52,15 @@ export async function createApiKey(db: D1Database, input: { ownerId: string; lab
     lastUsedAt: null,
     revokedAt: null,
   };
-  await db
+  const statement = db
     .prepare("INSERT INTO api_keys (id, owner_id, label, key_prefix, key_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-    .bind(apiKey.id, apiKey.ownerId, apiKey.label, apiKey.keyPrefix, await hashToken(key), apiKey.createdAt)
-    .run();
+    .bind(apiKey.id, apiKey.ownerId, apiKey.label, apiKey.keyPrefix, await hashToken(key), apiKey.createdAt);
+  return { key, apiKey, statement };
+}
+
+export async function createApiKey(db: D1Database, input: { ownerId: string; label: string }): Promise<{ key: string; apiKey: ApiKey }> {
+  const { key, apiKey, statement } = await prepareApiKey(db, input);
+  await statement.run();
   return { key, apiKey };
 }
 
@@ -73,6 +81,14 @@ export async function listApiKeys(db: D1Database): Promise<(ApiKey & { ownerEmai
   return results.map((r) => ({ ...toApiKey(r), ownerEmail: r.owner_email }));
 }
 
+export function revokeApiKeyStatement(db: D1Database, id: string): D1PreparedStatement {
+  return db.prepare("UPDATE api_keys SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL").bind(nowS(), id);
+}
+
 export async function revokeApiKey(db: D1Database, id: string): Promise<void> {
-  await db.prepare("UPDATE api_keys SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL").bind(nowS(), id).run();
+  await revokeApiKeyStatement(db, id).run();
+}
+
+export async function apiKeyExists(db: D1Database, id: string): Promise<boolean> {
+  return (await db.prepare("SELECT 1 AS x FROM api_keys WHERE id = ?").bind(id).first()) !== null;
 }

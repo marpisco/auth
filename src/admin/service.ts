@@ -1,15 +1,15 @@
 // Admin operations shared by the JSON API (/api/v1) and the MCP tools. Inputs are untrusted JSON; every write is
 // audited (actor, how, action, target id — never secrets). Errors are ApiErrors with an HTTP status.
-import { audit, type Actor } from "../db/audit";
+import { audit, auditStatement, type Actor } from "../db/audit";
 import {
   createClient, deleteClient, getClient, InvalidClientError, listClients, rotateClientSecret, updateClient, type Client,
 } from "../db/clients";
 import {
-  addMember, createGroup, deleteGroup, DuplicateGroupError, getGroup, GroupInUseError, InvalidGroupNameError, listGroups,
-  listMembers, removeMember, type Group,
+  addMemberStatement, createGroup, deleteGroup, DuplicateGroupError, getGroup, GroupInUseError, InvalidGroupNameError, isMember,
+  listGroups, listMembers, removeMemberStatement, type Group,
 } from "../db/groups";
-import { deleteSession, deleteSessionsForUser, listSessions } from "../db/sessions";
-import { createSetupLink, deleteSetupLink, listSetupLinks, setupUrl } from "../db/setupLinks";
+import { deleteSessionStatement, deleteSessionsForUser, listSessions, sessionExists } from "../db/sessions";
+import { createSetupLink, deleteSetupLinkStatement, listSetupLinks, setupLinkExists, setupUrl } from "../db/setupLinks";
 import {
   createUser, DuplicateEmailError, DuplicateUsernameError, getUser, InvalidUsernameError, listUsers, setPasswordAllowed,
   setUserFlags, updateUser, type User,
@@ -123,7 +123,7 @@ export async function apiCreateUser(ctx: ServiceContext, input: Input) {
     throw err;
   }
   const { token } = await createSetupLink(ctx.db, user.id, ctx.actor.userId);
-  await audit(ctx.db, ctx.actor, "user.create", user.id);
+  await audit(ctx.db, ctx.actor, user.isAdmin ? "user.create:admin" : "user.create", user.id);
   return { user: userJson(user), setup_url: setupUrl(ctx.issuer, token) };
 }
 
@@ -151,7 +151,10 @@ export async function apiUpdateUser(ctx: ServiceContext, id: string, input: Inpu
     await setPasswordAllowed(ctx.db, user.id, passwordAllowed);
     if (!passwordAllowed) await deleteSessionsForUser(ctx.db, user.id);
   }
-  await audit(ctx.db, ctx.actor, "user.update", user.id);
+  const changed = Object.entries({ name, username, admin, disabled, password_allowed: passwordAllowed })
+    .filter(([, v]) => v !== undefined)
+    .map(([k]) => k);
+  await audit(ctx.db, ctx.actor, `user.update:${changed.join(",")}`, user.id);
   return { user: userJson((await getUser(ctx.db, user.id))!) };
 }
 
@@ -203,15 +206,14 @@ export async function apiListMembers(ctx: ServiceContext, groupId: string) {
 export async function apiAddMember(ctx: ServiceContext, groupId: string, input: Input) {
   (await getGroup(ctx.db, groupId)) ?? notFound("group");
   const user = (await getUser(ctx.db, str(input, "user_id", { required: true, max: 64 })!)) ?? notFound("user");
-  await addMember(ctx.db, groupId, user.id);
-  await audit(ctx.db, ctx.actor, "member.add", `${groupId}/${user.id}`);
+  await ctx.db.batch([addMemberStatement(ctx.db, groupId, user.id), auditStatement(ctx.db, ctx.actor, "member.add", `${groupId}/${user.id}`)]);
   return { added: true };
 }
 
 export async function apiRemoveMember(ctx: ServiceContext, groupId: string, userId: string) {
   (await getGroup(ctx.db, groupId)) ?? notFound("group");
-  await removeMember(ctx.db, groupId, userId);
-  await audit(ctx.db, ctx.actor, "member.remove", `${groupId}/${userId}`);
+  if (!(await isMember(ctx.db, userId, groupId))) notFound("member");
+  await ctx.db.batch([removeMemberStatement(ctx.db, groupId, userId), auditStatement(ctx.db, ctx.actor, "member.remove", `${groupId}/${userId}`)]);
   return { removed: true };
 }
 
@@ -311,8 +313,8 @@ export async function apiListSetupLinks(ctx: ServiceContext) {
 }
 
 export async function apiDeleteSetupLink(ctx: ServiceContext, id: string) {
-  await deleteSetupLink(ctx.db, id);
-  await audit(ctx.db, ctx.actor, "setup_link.delete", id);
+  if (!(await setupLinkExists(ctx.db, id))) notFound("setup link");
+  await ctx.db.batch([deleteSetupLinkStatement(ctx.db, id), auditStatement(ctx.db, ctx.actor, "setup_link.delete", id)]);
   return { deleted: true };
 }
 
@@ -331,7 +333,7 @@ export async function apiListSessions(ctx: ServiceContext) {
 }
 
 export async function apiRevokeSession(ctx: ServiceContext, id: string) {
-  await deleteSession(ctx.db, id);
-  await audit(ctx.db, ctx.actor, "session.revoke", id);
+  if (!(await sessionExists(ctx.db, id))) notFound("session");
+  await ctx.db.batch([deleteSessionStatement(ctx.db, id), auditStatement(ctx.db, ctx.actor, "session.revoke", id)]);
   return { revoked: true };
 }

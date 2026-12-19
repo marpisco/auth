@@ -82,15 +82,22 @@ export async function deleteGroup(db: D1Database, id: string): Promise<void> {
   }
 }
 
-export async function addMember(db: D1Database, groupId: string, userId: string): Promise<void> {
-  await db
+export function addMemberStatement(db: D1Database, groupId: string, userId: string): D1PreparedStatement {
+  return db
     .prepare("INSERT INTO memberships (user_id, group_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
-    .bind(userId, groupId, nowS())
-    .run();
+    .bind(userId, groupId, nowS());
+}
+
+export async function addMember(db: D1Database, groupId: string, userId: string): Promise<void> {
+  await addMemberStatement(db, groupId, userId).run();
+}
+
+export function removeMemberStatement(db: D1Database, groupId: string, userId: string): D1PreparedStatement {
+  return db.prepare("DELETE FROM memberships WHERE group_id = ? AND user_id = ?").bind(groupId, userId);
 }
 
 export async function removeMember(db: D1Database, groupId: string, userId: string): Promise<void> {
-  await db.prepare("DELETE FROM memberships WHERE group_id = ? AND user_id = ?").bind(groupId, userId).run();
+  await removeMemberStatement(db, groupId, userId).run();
 }
 
 export async function listMembers(db: D1Database, groupId: string): Promise<User[]> {
