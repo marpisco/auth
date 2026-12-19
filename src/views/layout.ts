@@ -1,0 +1,49 @@
+import { button, escapeHtml, notice, page, prompt } from "@marpisco/design";
+import type { User } from "../db/users";
+import { html } from "../lib/http";
+import type { Ctx } from "../lib/router";
+
+export interface LayoutOptions {
+  title: string;
+  body: string;
+  user?: User | null;
+  path: string;
+  csrf: string;
+  scripts?: string[];
+}
+
+function firstName(user: User): string {
+  return (user.name.trim().split(/\s+/)[0] || user.email.split("@")[0]).toLowerCase();
+}
+
+/** Hidden CSRF field for every POST form. */
+export function csrfField(csrf: string): string {
+  return `<input type="hidden" name="csrf" value="${escapeHtml(csrf)}">`;
+}
+
+/** A one-button POST form (with CSRF), for actions in tables and pages. */
+export function postButton(opts: { action: string; label: string; csrf: string; variant?: "primary" | "danger" | "ghost"; fields?: Record<string, string> }): string {
+  const extra = Object.entries(opts.fields ?? {})
+    .map(([k, v]) => `<input type="hidden" name="${escapeHtml(k)}" value="${escapeHtml(v)}">`)
+    .join("");
+  return `<form method="post" action="${escapeHtml(opts.action)}">${csrfField(opts.csrf)}${extra}${button({ label: opts.label, type: "submit", variant: opts.variant })}</form>`;
+}
+
+function nav(user: User, csrf: string): string {
+  const admin = user.isAdmin ? ` <a href="/admin/users">admin</a>` : "";
+  return `<nav aria-label="main"><form method="post" action="/signout">${csrfField(csrf)}<a href="/account">account</a>${admin} ${button({ label: "sign out", type: "submit", variant: "ghost" })}</form></nav>`;
+}
+
+export function layout(opts: LayoutOptions): string {
+  const head =
+    `<meta name="csrf-token" content="${escapeHtml(opts.csrf)}">` +
+    (opts.scripts ?? []).map((s) => `<script type="module" src="${escapeHtml(s)}"></script>`).join("");
+  const user = opts.user ? firstName(opts.user) : "guest";
+  const header = `<header>${prompt({ user, host: "auth", path: opts.path, command: opts.title })}${opts.user ? nav(opts.user, opts.csrf) : ""}</header>`;
+  return page({ title: `${opts.title} · auth`, head, html: `${header}${opts.body}` });
+}
+
+export function errorPage(c: Ctx, status: number, title: string, message: string): Response {
+  const body = `<h1>${escapeHtml(title)}</h1>${notice({ kind: "error", html: `<p>${escapeHtml(message)}</p>` })}`;
+  return html(layout({ title, body, user: c.session?.user, path: c.url.pathname, csrf: c.csrf }), { status });
+}

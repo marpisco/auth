@@ -1,5 +1,90 @@
-// Filled in Task 4.
+import { COOKIES, SESSION_TTL_S } from "../config";
+import { serializeCookie } from "../lib/cookies";
+import { newId } from "../lib/ids";
+import { nowS } from "../lib/time";
+import { hashToken, randomToken } from "../lib/tokens";
+import { toUser, USER_COLUMNS, type User } from "./users";
+
 export interface Session {
   id: string;
   userId: string;
+  user: User;
+  createdAt: number;
+  expiresAt: number;
+}
+
+const BUMP_EVERY_S = 3600;
+
+export async function createSession(db: D1Database, userId: string, userAgent: string): Promise<{ token: string; session: Session }> {
+  const token = randomToken();
+  const now = nowS();
+  const id = newId("ses");
+  await db
+    .prepare(
+      "INSERT INTO sessions (id, token_hash, user_id, user_agent, created_at, expires_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(id, await hashToken(token), userId, userAgent.slice(0, 200), now, now + SESSION_TTL_S, now)
+    .run();
+  const row = await db.prepare(`SELECT ${USER_COLUMNS} FROM users WHERE id = ?`).bind(userId).first<Parameters<typeof toUser>[0]>();
+  if (!row) throw new Error("session for a missing user");
+  return { token, session: { id, userId, user: toUser(row), createdAt: now, expiresAt: now + SESSION_TTL_S } };
+}
+
+type SessionRow = Parameters<typeof toUser>[0] & {
+  session_id: string;
+  session_created_at: number;
+  expires_at: number;
+  last_seen_at: number;
+};
+
+export async function getSessionByToken(db: D1Database, token: string, now: number): Promise<Session | null> {
+  const row = await db
+    .prepare(
+      `SELECT ${USER_COLUMNS}, s.id AS session_id, s.created_at AS session_created_at, s.expires_at, s.last_seen_at
+       FROM sessions s JOIN users ON users.id = s.user_id
+       WHERE s.token_hash = ? AND s.expires_at > ? AND users.disabled = 0`,
+    )
+    .bind(await hashToken(token), now)
+    .first<SessionRow>();
+  if (!row) return null;
+  if (now - row.last_seen_at >= BUMP_EVERY_S) {
+    await db.prepare("UPDATE sessions SET last_seen_at = ? WHERE id = ?").bind(now, row.session_id).run();
+  }
+  const user = toUser(row);
+  return { id: row.session_id, userId: user.id, user, createdAt: row.session_created_at, expiresAt: row.expires_at };
+}
+
+export async function listSessions(db: D1Database): Promise<(Session & { userAgent: string; lastSeenAt: number })[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT ${USER_COLUMNS}, s.id AS session_id, s.created_at AS session_created_at, s.expires_at, s.last_seen_at, s.user_agent
+       FROM sessions s JOIN users ON users.id = s.user_id
+       WHERE s.expires_at > ? ORDER BY s.last_seen_at DESC`,
+    )
+    .bind(nowS())
+    .all<SessionRow & { user_agent: string }>();
+  return results.map((r) => {
+    const user = toUser(r);
+    return {
+      id: r.session_id,
+      userId: user.id,
+      user,
+      createdAt: r.session_created_at,
+      expiresAt: r.expires_at,
+      userAgent: r.user_agent,
+      lastSeenAt: r.last_seen_at,
+    };
+  });
+}
+
+export async function deleteSession(db: D1Database, id: string): Promise<void> {
+  await db.prepare("DELETE FROM sessions WHERE id = ?").bind(id).run();
+}
+
+export async function deleteSessionsForUser(db: D1Database, userId: string): Promise<void> {
+  await db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId).run();
+}
+
+export function sessionCookie(token: string): string {
+  return serializeCookie(COOKIES.session, token, SESSION_TTL_S);
 }

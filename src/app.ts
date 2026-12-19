@@ -1,3 +1,66 @@
-export async function handleRequest(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-  return new Response("not found", { status: 404 });
+import { COOKIES, SESSION_TTL_S } from "./config";
+import { getSessionByToken } from "./db/sessions";
+import { parseCookies, serializeCookie } from "./lib/cookies";
+import { csrfOk, isSameOrigin } from "./lib/guard";
+import { redirect } from "./lib/http";
+import { matchRoute, type Ctx, type Route } from "./lib/router";
+import { nowS } from "./lib/time";
+import { randomToken } from "./lib/tokens";
+import { homeRoutes } from "./routes/home";
+import { signinRoutes } from "./routes/signin";
+import { errorPage } from "./views/layout";
+
+const routes: Route[] = [...homeRoutes, ...signinRoutes];
+
+async function submittedCsrf(request: Request): Promise<string | null> {
+  const header = request.headers.get("X-CSRF-Token");
+  if (header) return header;
+  const type = request.headers.get("Content-Type") ?? "";
+  if (!type.startsWith("application/x-www-form-urlencoded") && !type.startsWith("multipart/form-data")) return null;
+  const value = (await request.clone().formData()).get("csrf");
+  return typeof value === "string" ? value : null;
+}
+
+async function dispatch(c: Ctx, match: ReturnType<typeof matchRoute>, csrfCookie: string | undefined): Promise<Response> {
+  if (match === null) return errorPage(c, 404, "not found", "there is nothing at this address.");
+  if (match === "method_not_allowed") return errorPage(c, 405, "method not allowed", "this address doesn't accept that request.");
+  const { route, params } = match;
+  c.params = params;
+
+  if (route.method === "POST" && route.csrf !== false) {
+    if (!isSameOrigin(c.request, c.env.ISSUER) || !csrfOk(csrfCookie, await submittedCsrf(c.request))) {
+      return errorPage(c, 403, "request refused", "this form expired or came from another site. go back, reload the page and try again.");
+    }
+  }
+  if (route.auth && !c.session) {
+    if (route.method === "GET") return redirect(`/signin?return_to=${encodeURIComponent(c.url.pathname + c.url.search)}`);
+    return errorPage(c, 403, "signed out", "sign in again, then retry.");
+  }
+  if (route.auth === "admin" && !c.session!.user.isAdmin) {
+    return errorPage(c, 403, "no access", "this page is for admins only.");
+  }
+  return route.handler(c);
+}
+
+export async function handleRequest(request: Request, env: Env, exec: ExecutionContext): Promise<Response> {
+  const url = new URL(request.url);
+  const cookies = parseCookies(request.headers.get("Cookie"));
+  const csrfCookie = cookies.get(COOKIES.csrf);
+  const csrf = csrfCookie ?? randomToken();
+  const c: Ctx = { request, env, exec, url, params: {}, session: null, csrf };
+
+  let res: Response;
+  try {
+    const token = cookies.get(COOKIES.session);
+    if (token) c.session = await getSessionByToken(env.DB, token, nowS());
+    res = await dispatch(c, matchRoute(routes, request.method, url), csrfCookie);
+  } catch (err) {
+    console.error(JSON.stringify({ message: err instanceof Error ? err.message : "error", path: url.pathname }));
+    res = errorPage(c, 500, "something went wrong", "try again in a moment.");
+  }
+  if (!csrfCookie) {
+    res = new Response(res.body, res);
+    res.headers.append("Set-Cookie", serializeCookie(COOKIES.csrf, csrf, SESSION_TTL_S));
+  }
+  return res;
 }
