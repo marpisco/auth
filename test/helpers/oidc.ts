@@ -1,3 +1,4 @@
+import { env, exports } from "cloudflare:workers";
 import type { Client } from "../../src/db/clients";
 import { s256 } from "../../src/oidc/pkce";
 import { randomToken } from "../../src/lib/tokens";
@@ -37,3 +38,18 @@ export async function getCode(b: TestBrowser, client: Client) {
   return { code, verifier, nonce, state, redirectUri };
 }
 
+
+/** POST /oauth2/token as the client would (no cookies, no Origin). */
+export async function exchange(p: {
+  code: string; client: Client; secret: string; verifier: string; redirectUri: string; auth?: "basic" | "post";
+}): Promise<Response> {
+  const form = new URLSearchParams({ grant_type: "authorization_code", code: p.code, redirect_uri: p.redirectUri, code_verifier: p.verifier });
+  const headers: Record<string, string> = { "Content-Type": "application/x-www-form-urlencoded" };
+  if ((p.auth ?? "basic") === "basic") {
+    headers.Authorization = `Basic ${btoa(`${encodeURIComponent(p.client.id)}:${encodeURIComponent(p.secret)}`)}`;
+  } else {
+    form.set("client_id", p.client.id);
+    form.set("client_secret", p.secret);
+  }
+  return exports.default.fetch(new Request(`${env.ISSUER}/oauth2/token`, { method: "POST", headers, body: form.toString() }));
+}

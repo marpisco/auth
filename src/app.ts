@@ -17,6 +17,8 @@ import { setupRoutes } from "./routes/setup";
 import { signinRoutes } from "./routes/signin";
 import { authorizeRoutes } from "./oidc/authorize";
 import { discoveryRoutes } from "./oidc/discovery";
+import { tokenRoutes } from "./oidc/token";
+import { userinfoRoutes } from "./oidc/userinfo";
 import { errorPage } from "./views/layout";
 
 const routes: Route[] = [
@@ -31,6 +33,8 @@ const routes: Route[] = [
   ...adminSessionRoutes,
   ...discoveryRoutes,
   ...authorizeRoutes,
+  ...tokenRoutes,
+  ...userinfoRoutes,
 ];
 
 async function submittedCsrf(request: Request): Promise<string | null> {
@@ -70,17 +74,20 @@ export async function handleRequest(request: Request, env: Env, exec: ExecutionC
   const csrf = csrfCookie ?? randomToken();
   const c: Ctx = { request, env, exec, url, params: {}, session: null, csrf };
 
+  const match = matchRoute(routes, request.method, url);
   let res: Response;
   try {
     const token = cookies.get(COOKIES.session);
     if (token) c.session = await getSessionByToken(env.DB, token, nowS());
-    res = await dispatch(c, matchRoute(routes, request.method, url), csrfCookie);
+    res = await dispatch(c, match, csrfCookie);
   } catch (err) {
     console.error(JSON.stringify({ message: err instanceof Error ? err.message : "error", path: url.pathname }));
     res = errorPage(c, 500, "something went wrong", "try again in a moment.");
   }
-  // Publicly cached answers (discovery, JWKS) must never carry a cookie.
-  if (!csrfCookie && !(res.headers.get("Cache-Control") ?? "").startsWith("public")) {
+  // Browser pages get the CSRF cookie; API calls from apps (csrf: false) and publicly cached
+  // answers (discovery, JWKS) never carry one.
+  const apiRoute = typeof match === "object" && match !== null && match.route.csrf === false;
+  if (!csrfCookie && !apiRoute && !(res.headers.get("Cache-Control") ?? "").startsWith("public")) {
     res = new Response(res.body, res);
     res.headers.append("Set-Cookie", serializeCookie(COOKIES.csrf, csrf, SESSION_TTL_S));
   }
