@@ -13,3 +13,8 @@ it("no workers.dev or preview URLs, cpu limit set", () => {
   expect(config.preview_urls).toBe(false);
   expect(config.limits.cpu_ms).toBeGreaterThan(0);
 });
+
+import pkg from "../package.json?raw";
+it("M11: argon2-wasm-edge is pinned to an exact version", () => {
+  expect(JSON.parse(pkg as string).dependencies["argon2-wasm-edge"]).toMatch(/^\d+\.\d+\.\d+$/);
+});
