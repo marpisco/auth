@@ -1,13 +1,14 @@
 // Passkey ceremonies in the browser. No dependencies: uses the browser's WebAuthn JSON helpers.
 
+const UNSUPPORTED = "this browser can't use passkeys here. update it or use another device.";
 const MESSAGES = {
   NotAllowedError: "the passkey prompt was closed or timed out. try again.",
   InvalidStateError: "this device already has a passkey for this account.",
   SecurityError: "passkeys don't work on this address.",
   AbortError: "the passkey prompt was closed or timed out. try again.",
+  NotSupportedError: UNSUPPORTED,
 };
 const GENERIC = "something went wrong. try again.";
-const UNSUPPORTED = "this browser can't use passkeys here. update it or use another device.";
 
 class ServerError extends Error {}
 
