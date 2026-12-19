@@ -18,7 +18,9 @@ it("setup link enrolls a passkey, signs the user in, and works once", async () =
   const page = await b.get(`/setup/${token}`);
   expect(page.status).toBe(200);
   expect(page.headers.get("cache-control")).toBe("no-store");
-  expect(await page.text()).toContain('data-passkey="create"');
+  const pageBody = await page.text();
+  expect(pageBody).toContain('data-passkey="create"');
+  expect(pageBody).toContain("ssh-keygen -t passkey");
   const opts = await options(b, token);
   expect(opts.authenticatorSelection).toMatchObject({ residentKey: "required", userVerification: "required" });
   expect(opts.attestation).toBe("none");

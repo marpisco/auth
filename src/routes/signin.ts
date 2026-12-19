@@ -1,4 +1,4 @@
-import { escapeHtml, field } from "@marpisco/design";
+import { escapeHtml } from "@marpisco/design";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { isoBase64URL } from "@simplewebauthn/server/helpers";
 import { COOKIES } from "../config";
@@ -12,7 +12,7 @@ import { html, json, redirect, safeReturnTo } from "../lib/http";
 import type { Ctx, Route } from "../lib/router";
 import { nowS } from "../lib/time";
 import { layout } from "../views/layout";
-import { PASSKEY_SCRIPT, passkeyButton } from "../views/passkey";
+import { PASSKEY_SCRIPT } from "../views/passkey";
 import { authenticationOptions, verifyAuthentication } from "../webauthn";
 
 type FailReason = "no_challenge" | "unknown_credential" | "user_handle" | "disabled" | "verify_failed";
@@ -35,14 +35,20 @@ function decodeUserHandle(handle: string): string | null {
 async function page(c: Ctx): Promise<Response> {
   const returnTo = safeReturnTo(c.url.searchParams.get("return_to"), c.env.ISSUER);
   if (c.session) return redirect(returnTo);
+  // An ssh session: `guest@marcopisco.com:~$ ssh [user]@marcopisco.com`. The user box is only an autofill hint
+  // (passkeys are discoverable); Enter or [enter] starts the passkey prompt, passkey.js prints the output lines.
+  const prompt =
+    `<p class="d-prompt"><span class="d-prompt-id">guest@marcopisco.com</span><span class="d-prompt-sep">:</span><span class="d-prompt-path">~</span><span class="d-prompt-sign">$</span> ` +
+    `<span class="d-prompt-cmd">ssh </span><span class="ssh-target"><input class="ssh-user" name="user" type="text" autocomplete="username webauthn" autofocus placeholder="user" aria-label="user (optional)" autocapitalize="off" spellcheck="false">` +
+    `<span class="d-prompt-cmd">@marcopisco.com</span></span>` +
+    `<button class="ssh-enter" type="button" data-passkey="get" data-options="/signin/options" data-verify="/signin/verify" aria-label="sign in with a passkey">[enter]</button></p>`;
   const body =
-    `<h1>sign in</h1>` +
-    `<p>use the passkey saved on this device or in your password manager.</p>` +
-    `<form data-passkey-form>${field({ label: "email (only if your device asks)", name: "email", type: "email", autocomplete: "username webauthn" })}` +
-    `<input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}"></form>` +
-    passkeyButton({ kind: "get", label: "sign in with a passkey", options: "/signin/options", verify: "/signin/verify" }) +
-    `<p>no passkey yet? ask Marco for a setup link.</p>`;
-  return html(layout({ title: "sign in", body, path: "/signin", csrf: c.csrf, scripts: [PASSKEY_SCRIPT] }));
+    `<h1 class="sr-only">sign in</h1><div class="ssh">` +
+    `<div data-ssh-log aria-live="polite"></div>` +
+    `<form class="ssh-line" data-passkey-form>${prompt}<input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}"></form>` +
+    `<p class="ssh-comment"># no passkey yet? ask Marco for a setup link.</p>` +
+    `<noscript><p class="ssh-comment"># this page needs JavaScript for passkeys.</p></noscript></div>`;
+  return html(layout({ title: "sign in", body, path: "/signin", csrf: c.csrf, scripts: [PASSKEY_SCRIPT], header: false }));
 }
 
 // Every passkey is discoverable (residentKey required), so the browser finds it without a list. The email field
@@ -78,7 +84,7 @@ async function verify(c: Ctx): Promise<Response> {
   await recordPasskeyUse(db, passkey.id, result.newCounter, now);
   if (c.session) await deleteSession(db, c.session.id);
   const { token } = await createSession(db, user.id, c.request.headers.get("User-Agent") ?? "");
-  const res = json({ redirect: safeReturnTo(str(body?.returnTo) ?? null, c.env.ISSUER) });
+  const res = json({ redirect: safeReturnTo(str(body?.returnTo) ?? null, c.env.ISSUER), name: user.name });
   res.headers.append("Set-Cookie", sessionCookie(token));
   res.headers.append("Set-Cookie", clearCookie(COOKIES.challenge));
   return res;

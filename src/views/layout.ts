@@ -10,7 +10,11 @@ export interface LayoutOptions {
   path: string;
   csrf: string;
   scripts?: string[];
+  /** false: no "user@auth:path$ title" header line (the page draws its own prompt). */
+  header?: boolean;
 }
+
+export const AUTH_CSS = "/auth.css";
 
 function firstName(user: User): string {
   return (user.name.trim().split(/\s+/)[0] || user.email.split("@")[0]).toLowerCase();
@@ -44,11 +48,11 @@ function nav(user: User, csrf: string): string {
 
 export function layout(opts: LayoutOptions): string {
   const head =
-    `<meta name="csrf-token" content="${escapeHtml(opts.csrf)}">` +
+    `<meta name="csrf-token" content="${escapeHtml(opts.csrf)}"><link rel="stylesheet" href="${AUTH_CSS}">` +
     (opts.scripts ?? []).map((s) => `<script type="module" src="${escapeHtml(s)}"></script>`).join("");
   const user = opts.user ? firstName(opts.user) : "guest";
   const header = `<header>${prompt({ user, host: "auth", path: opts.path, command: opts.title })}${opts.user ? nav(opts.user, opts.csrf) : ""}</header>`;
-  return page({ title: `${opts.title} · auth`, head, html: `${header}${opts.body}` });
+  return page({ title: `${opts.title} · auth`, head, html: `${opts.header === false ? "" : header}${opts.body}` });
 }
 
 export function errorPage(c: Ctx, status: number, title: string, message: string): Response {

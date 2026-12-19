@@ -1,4 +1,4 @@
-import { escapeHtml, field } from "@marpisco/design";
+import { escapeHtml, field, section } from "@marpisco/design";
 import type { RegistrationResponseJSON } from "@simplewebauthn/server";
 import { COOKIES } from "../config";
 import { challengeCookie, createChallenge, takeChallenge } from "../db/challenges";
@@ -31,10 +31,14 @@ async function page(c: Ctx): Promise<Response> {
   if (!link || !user) return errorPage(c, 410, "setup link not valid", GONE);
   const base = `/setup/${encodeURIComponent(token)}`;
   const body =
-    `<h1>set up a passkey</h1>` +
-    `<p>hi ${escapeHtml(user.name)}. create a passkey for <code>${escapeHtml(user.email)}</code> on this device. you'll use it to sign in, no password needed.</p>` +
-    `<form data-passkey-form>${field({ label: "passkey name", name: "name", value: "passkey", hint: "so you can tell your devices apart, e.g. laptop or phone", autocomplete: "off" })}</form>` +
-    passkeyButton({ kind: "create", label: "create passkey", options: `${base}/options`, verify: `${base}/verify` });
+    `<h1 class="sr-only">set up a passkey</h1>` +
+    section({
+      command: `ssh-keygen -t passkey -C ${user.email}`,
+      html:
+        `<p>hi ${escapeHtml(user.name)}. create a passkey for <code>${escapeHtml(user.email)}</code> on this device. you'll use it to sign in, no password needed.</p>` +
+        `<form data-passkey-form>${field({ label: "passkey name", name: "name", value: "passkey", hint: "so you can tell your devices apart, e.g. laptop or phone", autocomplete: "off" })}</form>` +
+        passkeyButton({ kind: "create", label: "create passkey", options: `${base}/options`, verify: `${base}/verify` }),
+    });
   return html(layout({ title: "set up a passkey", body, path: "/setup", csrf: c.csrf, user: c.session?.user, scripts: [PASSKEY_SCRIPT] }));
 }
 

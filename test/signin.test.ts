@@ -14,18 +14,30 @@ async function signInWith(b: TestBrowser, a: SoftAuthenticator, body: object = {
   return b.postJson("/signin/verify", { response: await a.authenticate(opts, { counter }), returnTo: "/account" });
 }
 
-it("sign-in page has the passkey button, no-store", async () => {
+it("sign-in page is an ssh prompt with an inline user box, no-store", async () => {
   const r = await new TestBrowser().get("/signin?return_to=/admin/users");
   expect(r.status).toBe(200);
   expect(r.headers.get("cache-control")).toBe("no-store");
   const body = await r.text();
+  expect(body).toContain('<span class="d-prompt-id">guest@marcopisco.com</span>');
+  expect(body).toMatch(/<span class="d-prompt-cmd">ssh <\/span><span class="ssh-target"><input [^>]*class="ssh-user"/);
+  const input = body.match(/<input [^>]*class="ssh-user"[^>]*>/)![0];
+  for (const attr of ['autocomplete="username webauthn"', "autofocus", 'placeholder="user"', 'name="user"'])
+    expect(input).toContain(attr);
+  expect(input).not.toContain("required");
+  expect(body).toContain('<span class="d-prompt-cmd">@marcopisco.com</span>');
   expect(body).toContain('data-passkey="get"');
+  expect(body).toContain('aria-label="sign in with a passkey"');
   expect(body).toContain('value="/admin/users"');
+  expect(body).toContain("# no passkey yet? ask Marco for a setup link.");
+  expect(body).toContain("<noscript><p class=\"ssh-comment\"># this page needs JavaScript for passkeys.</p></noscript>");
+  expect(body).toContain("data-ssh-log");
+  expect(body).toContain('href="/auth.css"');
 });
 it("discoverable sign-in creates a session", async () => {
   const u = await seedUser(); const a = await enroll(new TestBrowser(), u); const b = new TestBrowser();
   const r = await signInWith(b, a);
-  expect(r.status).toBe(200); expect(await r.json()).toEqual({ redirect: "/account" });
+  expect(r.status).toBe(200); expect(await r.json()).toEqual({ redirect: "/account", name: "Test User" });
   expect(b.cookie("__Host-session")).toBeTruthy();
   expect(b.cookie("__Host-webauthn")).toBeUndefined();
   expect((await listPasskeys(env.DB, u.id))[0].lastUsedAt).not.toBeNull();
@@ -101,13 +113,13 @@ it("open redirect in returnTo falls back to /account", async () => {
   const u = await seedUser(); const a = await enroll(new TestBrowser(), u); const b = new TestBrowser();
   const opts = await (await b.postJson("/signin/options", {})).json<PublicKeyCredentialRequestOptionsJSON>();
   const r = await b.postJson("/signin/verify", { response: await a.authenticate(opts), returnTo: "//evil.example" });
-  expect(await r.json()).toEqual({ redirect: "/account" });
+  expect(await r.json()).toEqual({ redirect: "/account", name: "Test User" });
 });
 it("returnTo keeps a local authorize URL", async () => {
   const u = await seedUser(); const a = await enroll(new TestBrowser(), u); const b = new TestBrowser();
   const opts = await (await b.postJson("/signin/options", {})).json<PublicKeyCredentialRequestOptionsJSON>();
   const r = await b.postJson("/signin/verify", { response: await a.authenticate(opts), returnTo: "/oauth2/authorize?client_id=ss" });
-  expect(await r.json()).toEqual({ redirect: "/oauth2/authorize?client_id=ss" });
+  expect(await r.json()).toEqual({ redirect: "/oauth2/authorize?client_id=ss", name: "Test User" });
 });
 it("signed-in GET /signin goes to return_to", async () => {
   const b = new TestBrowser(); await signIn(b, await seedUser());
