@@ -83,7 +83,9 @@ export async function handleRequest(request: Request, env: Env, exec: ExecutionC
     if (token) c.session = await getSessionByToken(env.DB, token, nowS());
     res = await dispatch(c, match, csrfCookie);
   } catch (err) {
-    console.error(JSON.stringify({ message: err instanceof Error ? err.message : "error", path: url.pathname }));
+    // The route pattern, not the path: paths can hold setup-link tokens.
+    const route = typeof match === "object" && match !== null ? match.route.path : "unmatched";
+    console.error(JSON.stringify({ message: err instanceof Error ? err.message : "error", route }));
     res = errorPage(c, 500, "something went wrong", "try again in a moment.");
   }
   // Browser pages get the CSRF cookie; API calls from apps (csrf: false) and publicly cached
