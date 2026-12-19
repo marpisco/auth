@@ -1,4 +1,4 @@
-![auth banner](.github/banner.svg)
+<picture><source media="(max-width: 767px)" srcset=".github/banner-narrow.svg"><img src=".github/banner.svg" alt="auth banner"></picture>
 
 # auth
 
