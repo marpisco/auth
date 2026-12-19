@@ -98,3 +98,18 @@ it("setup page escapes the user's name", async () => {
   expect(body).not.toContain("<script>x</script>");
   expect(body).toContain("&lt;script&gt;");
 });
+it("a failing passkey insert leaves the setup link unused", async () => {
+  const u = await seedUser(); const { token, link } = await createSetupLink(env.DB, u.id, "cli");
+  const b = new TestBrowser(); const a = new SoftAuthenticator({ rpId: env.RP_ID, origin: env.ISSUER });
+  const opts = await options(b, token);
+  await env.DB.prepare("CREATE TRIGGER fail_pk BEFORE INSERT ON passkeys BEGIN SELECT RAISE(ABORT, 'insert failed'); END").run();
+  try {
+    const r = await b.postJson(`/setup/${token}/verify`, { response: await a.register(opts), name: "x" });
+    expect(r.status).toBe(500);
+  } finally {
+    await env.DB.prepare("DROP TRIGGER fail_pk").run();
+  }
+  expect(await env.DB.prepare("SELECT used_at FROM setup_links WHERE id = ?").bind(link.id).first("used_at")).toBeNull();
+  expect(await listPasskeys(env.DB, u.id)).toHaveLength(0);
+  expect(b.cookie("__Host-session")).toBeUndefined();
+});

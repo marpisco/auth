@@ -2,9 +2,9 @@ import { escapeHtml, field } from "@marpisco/design";
 import type { RegistrationResponseJSON } from "@simplewebauthn/server";
 import { COOKIES } from "../config";
 import { challengeCookie, createChallenge, takeChallenge } from "../db/challenges";
-import { getPasskeyByCredentialId, insertPasskey, listPasskeys } from "../db/passkeys";
+import { getPasskeyByCredentialId, insertPasskeyStatement, listPasskeys } from "../db/passkeys";
 import { createSession, deleteSession, sessionCookie } from "../db/sessions";
-import { consumeSetupLink, findUsableSetupLink } from "../db/setupLinks";
+import { consumeSetupLinkStatement, findUsableSetupLink } from "../db/setupLinks";
 import { getUser } from "../db/users";
 import { passkeyName, readJson } from "../lib/body";
 import { clearCookie, parseCookies } from "../lib/cookies";
@@ -66,9 +66,15 @@ async function verify(c: Ctx): Promise<Response> {
   if (!credential || (await getPasskeyByCredentialId(db, credential.credentialId))) {
     return fail(400, "setting up the passkey failed. try again.");
   }
-  if (!(await consumeSetupLink(db, link.id, now))) return fail(410, GONE);
-
-  await insertPasskey(db, { ...credential, userId: link.user_id, name: passkeyName(body.name) });
+  // Spend the link and store the passkey in one transaction: the insert only runs if the link was still open, and a
+  // failing insert rolls the link back to unused.
+  const { statement: insert } = insertPasskeyStatement(
+    db,
+    { ...credential, userId: link.user_id, name: passkeyName(body.name) },
+    { afterChange: true },
+  );
+  const [consumed] = await db.batch([consumeSetupLinkStatement(db, link.id, now), insert]);
+  if (consumed.meta.changes !== 1) return fail(410, GONE);
   if (c.session) await deleteSession(db, c.session.id);
   const { token } = await createSession(db, link.user_id, c.request.headers.get("User-Agent") ?? "");
   const res = json({ redirect: "/account" });

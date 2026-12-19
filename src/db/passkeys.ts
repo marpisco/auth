@@ -42,11 +42,20 @@ function toPasskey(r: PasskeyRow): Passkey {
   };
 }
 
-export async function insertPasskey(db: D1Database, p: Omit<Passkey, "id" | "createdAt" | "lastUsedAt">): Promise<Passkey> {
+/**
+ * The INSERT for a new passkey. With `afterChange`, it only inserts when the statement just before it in the same
+ * batch changed a row (SQLite changes()), so a batch can tie it to spending a setup link.
+ */
+export function insertPasskeyStatement(
+  db: D1Database,
+  p: Omit<Passkey, "id" | "createdAt" | "lastUsedAt">,
+  opts: { afterChange?: boolean } = {},
+): { statement: D1PreparedStatement; passkey: Passkey } {
   const passkey: Passkey = { ...p, id: newId("pk"), createdAt: nowS(), lastUsedAt: null };
-  await db
+  const guard = opts.afterChange ? " WHERE changes() = 1" : "";
+  const statement = db
     .prepare(
-      "INSERT INTO passkeys (id, user_id, credential_id, public_key, counter, transports, name, backed_up, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      `INSERT INTO passkeys (id, user_id, credential_id, public_key, counter, transports, name, backed_up, created_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?${guard}`,
     )
     .bind(
       passkey.id,
@@ -58,8 +67,13 @@ export async function insertPasskey(db: D1Database, p: Omit<Passkey, "id" | "cre
       passkey.name,
       passkey.backedUp ? 1 : 0,
       passkey.createdAt,
-    )
-    .run();
+    );
+  return { statement, passkey };
+}
+
+export async function insertPasskey(db: D1Database, p: Omit<Passkey, "id" | "createdAt" | "lastUsedAt">): Promise<Passkey> {
+  const { statement, passkey } = insertPasskeyStatement(db, p);
+  await statement.run();
   return passkey;
 }
 

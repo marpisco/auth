@@ -48,11 +48,12 @@ export async function findUsableSetupLink(db: D1Database, token: string, now: nu
   return r ? toSetupLink(r) : null;
 }
 
+export function consumeSetupLinkStatement(db: D1Database, id: string, now: number): D1PreparedStatement {
+  return db.prepare("UPDATE setup_links SET used_at = ? WHERE id = ? AND used_at IS NULL AND expires_at > ?").bind(now, id, now);
+}
+
 export async function consumeSetupLink(db: D1Database, id: string, now: number): Promise<boolean> {
-  const res = await db
-    .prepare("UPDATE setup_links SET used_at = ? WHERE id = ? AND used_at IS NULL AND expires_at > ?")
-    .bind(now, id, now)
-    .run();
+  const res = await consumeSetupLinkStatement(db, id, now).run();
   return res.meta.changes === 1;
 }
 
