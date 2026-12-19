@@ -112,3 +112,8 @@ it("signed-in GET /signin goes to return_to", async () => {
   expect(r.status).toBe(303); expect(r.headers.get("location")).toBe("/admin/users");
   expect((await b.get("/signin?return_to=https://evil.example/")).headers.get("location")).toBe("/account");
 });
+it("dot-segment tricks in return_to fall back to /account", async () => {
+  const b = new TestBrowser(); await signIn(b, await seedUser());
+  for (const v of ["/.//evil.example", "/a/..//evil.example", "/%2e//evil.example"])
+    expect((await b.get(`/signin?return_to=${encodeURIComponent(v)}`)).headers.get("location")).toBe("/account");
+});

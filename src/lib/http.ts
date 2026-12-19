@@ -39,7 +39,8 @@ export function safeReturnTo(value: string | null, issuer: string): string {
   try {
     const origin = new URL(issuer).origin;
     const url = new URL(value, origin);
-    if (url.origin !== origin) return fallback;
+    // Dot segments can normalise into a leading "//" (e.g. "/.//evil.example"), which browsers read as another host.
+    if (url.origin !== origin || url.pathname.startsWith("//")) return fallback;
     return url.pathname + url.search;
   } catch {
     return fallback;

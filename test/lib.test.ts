@@ -44,7 +44,8 @@ it("html adds form-action origins, json and redirect are no-store", () => {
   expect(r.headers.get("location")).toBe("/a");
   expect(r.headers.get("cache-control")).toBe("no-store");
 });
-it.each(["//evil.example", "https://evil.example/x", "/\\evil.example", "javascript:alert(1)", "", null])(
+it.each(["//evil.example", "https://evil.example/x", "/\\evil.example", "javascript:alert(1)", "", null,
+  "/./\\evil.example", "/.//evil.example", "/a/..//evil.example", "/%2e//evil.example"])(
   "safeReturnTo(%s) falls back to /account", (v) => expect(safeReturnTo(v, "https://auth.example.test")).toBe("/account"));
 it("safeReturnTo keeps a local path with query", () =>
   expect(safeReturnTo("/oauth2/authorize?client_id=ss&x=1", "https://auth.example.test")).toBe("/oauth2/authorize?client_id=ss&x=1"));
