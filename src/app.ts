@@ -15,6 +15,7 @@ import { adminUserRoutes } from "./routes/admin/users";
 import { homeRoutes } from "./routes/home";
 import { setupRoutes } from "./routes/setup";
 import { signinRoutes } from "./routes/signin";
+import { authorizeRoutes } from "./oidc/authorize";
 import { discoveryRoutes } from "./oidc/discovery";
 import { errorPage } from "./views/layout";
 
@@ -29,6 +30,7 @@ const routes: Route[] = [
   ...adminSetupLinkRoutes,
   ...adminSessionRoutes,
   ...discoveryRoutes,
+  ...authorizeRoutes,
 ];
 
 async function submittedCsrf(request: Request): Promise<string | null> {

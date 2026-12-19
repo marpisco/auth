@@ -1,0 +1,39 @@
+import { CODE_TTL_S } from "../config";
+import { nowS } from "../lib/time";
+import { hashToken, randomToken } from "../lib/tokens";
+
+export interface AuthCodeRow {
+  code_hash: string;
+  client_id: string;
+  user_id: string;
+  redirect_uri: string;
+  scope: string;
+  nonce: string;
+  code_challenge: string;
+  created_at: number;
+  expires_at: number;
+  used_at: number | null;
+}
+
+export async function createAuthCode(
+  db: D1Database,
+  input: { clientId: string; userId: string; redirectUri: string; scope: string; nonce: string; codeChallenge: string },
+): Promise<string> {
+  const code = randomToken();
+  const now = nowS();
+  await db
+    .prepare(
+      "INSERT INTO auth_codes (code_hash, client_id, user_id, redirect_uri, scope, nonce, code_challenge, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(await hashToken(code), input.clientId, input.userId, input.redirectUri, input.scope, input.nonce, input.codeChallenge, now, now + CODE_TTL_S)
+    .run();
+  return code;
+}
+
+/** Single use: marks the code used and returns it, or null when unknown, used or expired. */
+export async function consumeAuthCode(db: D1Database, code: string, now: number): Promise<AuthCodeRow | null> {
+  return db
+    .prepare("UPDATE auth_codes SET used_at = ? WHERE code_hash = ? AND used_at IS NULL AND expires_at > ? RETURNING *")
+    .bind(now, await hashToken(code), now)
+    .first<AuthCodeRow>();
+}
