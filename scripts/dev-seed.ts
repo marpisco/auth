@@ -37,6 +37,8 @@ await d1Execute(
     `INSERT INTO setup_links (id, user_id, token_hash, created_by, created_at, expires_at) VALUES (${s(newId("sul"))}, ${s(user)}, ${s(await hashToken(openLink))}, ${s(admin)}, ${now}, ${now + SETUP_LINK_TTL_S})`,
     await link(user, now - 2 * day, now - day, admin),
     await link(admin, now - 20 * day, null, "cli"),
+    // Display-only passkey row (its key can't sign anything) so account pages look like a real account.
+    `INSERT INTO passkeys (id, user_id, credential_id, public_key, counter, transports, name, backed_up, created_at, last_used_at) VALUES (${s(newId("pk"))}, ${s(admin)}, ${s(randomToken(16))}, X'00', 0, '["internal"]', 'laptop', 1, ${now - 30 * day}, ${now - day})`,
     await session(admin, adminToken, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0 Safari/537.36"),
     await session(user, userToken, "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) Mobile/15E148 Safari/604.1"),
   ],

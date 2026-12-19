@@ -41,7 +41,7 @@ async function page(c: Ctx): Promise<Response> {
     `<form data-passkey-form>${field({ label: "email (only if your device asks)", name: "email", type: "email", autocomplete: "username webauthn" })}` +
     `<input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}"></form>` +
     passkeyButton({ kind: "get", label: "sign in with a passkey", options: "/signin/options", verify: "/signin/verify" }) +
-    `<p class="muted">no passkey yet? ask Marco for a setup link.</p>`;
+    `<p>no passkey yet? ask Marco for a setup link.</p>`;
   return html(layout({ title: "sign in", body, path: "/signin", csrf: c.csrf, scripts: [PASSKEY_SCRIPT] }));
 }
 
