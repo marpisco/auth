@@ -21,7 +21,8 @@
     "enabled": true,
     // invocation_logs off: Cloudflare would record each request URL, and /setup/<token> URLs must never be logged.
     "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false },
-    "traces": { "enabled": true, "head_sampling_rate": 0.1 }
+    // traces off: automatic span attributes (url.full, url.path) would record setup tokens and id_token_hint.
+    "traces": { "enabled": false }
   },
   "upload_source_maps": true,
   // Local dev: Windows reserves 8787. Without dev.host, wrangler rewrites the request URL and Origin

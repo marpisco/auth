@@ -4,9 +4,9 @@ import raw from "../wrangler.jsonc?raw";
 // wrangler.jsonc only has whole-line comments.
 const config = JSON.parse((raw as string).replace(/^\s*\/\/.*$/gm, ""));
 
-it("invocation logs are off (they would record setup-link URLs); own logs and traces stay on", () => {
+it("invocation logs and traces are off (both record request URLs with setup tokens); own logs stay on", () => {
   expect(config.observability.logs).toMatchObject({ enabled: true, invocation_logs: false });
-  expect(config.observability.traces.enabled).toBe(true);
+  expect(config.observability.traces.enabled).toBe(false);
 });
 it("no workers.dev or preview URLs, cpu limit set", () => {
   expect(config.workers_dev).toBe(false);
