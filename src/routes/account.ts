@@ -27,9 +27,12 @@ const NOTICES: NoticeMap = {
   "password-mismatch": { kind: "error", text: "the two passwords don't match." },
   "password-wrong": { kind: "error", text: "the current password is wrong." },
   "password-limited": { kind: "error", text: "too many attempts. wait a minute and try again." },
+  "password-reauth": { kind: "error", text: "to set a first password, sign out and sign in again with your passkey, then set it within 10 minutes." },
 };
 
 const MIN_PASSWORD = 12;
+/** Setting the first password needs a sign-in this recent (there is no current password to ask for). */
+const FRESH_SIGNIN_S = 600;
 const MAX_PASSWORD = 128;
 
 /** The apps this user can open, with their logos. */
@@ -70,6 +73,7 @@ async function changePassword(c: Ctx): Promise<Response> {
   const password = form.get("password") ?? "";
   if (password.length < MIN_PASSWORD || password.length > MAX_PASSWORD) return redirect("/account?notice=password-short");
   if (password !== (form.get("confirm") ?? "")) return redirect("/account?notice=password-mismatch");
+  if (!user.hasPassword && nowS() - c.session!.createdAt > FRESH_SIGNIN_S) return redirect("/account?notice=password-reauth");
   if (user.hasPassword) {
     // Its own key, so strangers failing sign-ins on this account can't lock the owner out of changing it.
     if (!(await c.env.SIGNIN_ACCOUNT_LIMITER.limit({ key: `acct-change:${user.id}` })).success) return redirect("/account?notice=password-limited");

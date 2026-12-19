@@ -219,3 +219,15 @@ describe("M2 clear password", () => {
     expect(await env.DB.prepare("SELECT id FROM sessions WHERE id = ?").bind(sid).first()).toBeNull();
   }, 30000);
 });
+
+describe("M7 first password needs a recent sign-in", () => {
+  it("a session older than 10 minutes can't set the first password", async () => {
+    const u = await passwordUser({ withPassword: false });
+    const b = new TestBrowser(); const sid = await signIn(b, u);
+    await env.DB.prepare("UPDATE sessions SET created_at = created_at - 601 WHERE id = ?").bind(sid).run();
+    expect((await b.postForm("/account/password", { password: PW, confirm: PW })).headers.get("location")).toBe("/account?notice=password-reauth");
+    expect(await getPasswordHash(env.DB, u.id)).toBeNull();
+    const fresh = new TestBrowser(); await signIn(fresh, u);
+    expect((await fresh.postForm("/account/password", { password: PW, confirm: PW })).headers.get("location")).toBe("/account?notice=password-set");
+  }, 30000);
+});
