@@ -37,21 +37,22 @@ function decodeUserHandle(handle: string): string | null {
 async function page(c: Ctx): Promise<Response> {
   const returnTo = safeReturnTo(c.url.searchParams.get("return_to"), c.env.ISSUER);
   if (c.session) return redirect(returnTo);
-  // An ssh session: `guest@marcopisco.com:~$ ssh [user]@marcopisco.com`. The user box is only an autofill hint
+  // An ssh session: `guest@<site>:~$ ssh [user]@<site>`. The user box is only an autofill hint
   // (passkeys are discoverable); Enter or [enter] starts the passkey prompt, passkey.js prints the output lines.
+  const site = escapeHtml(c.env.SITE_NAME);
   const prompt =
-    `<p class="d-prompt"><span class="d-prompt-id">guest@marcopisco.com</span><span class="d-prompt-sep">:</span><span class="d-prompt-path">~</span><span class="d-prompt-sign">$</span> ` +
+    `<p class="d-prompt"><span class="d-prompt-id">guest@${site}</span><span class="d-prompt-sep">:</span><span class="d-prompt-path">~</span><span class="d-prompt-sign">$</span> ` +
     `<span class="d-prompt-cmd">ssh </span><span class="ssh-target"><input class="ssh-user" name="user" type="text" size="4" autocomplete="username webauthn" autofocus placeholder="user" aria-label="user (optional)" autocapitalize="off" spellcheck="false">` +
-    `<span class="ssh-cursor" aria-hidden="true"></span><span class="d-prompt-cmd">@marcopisco.com</span></span>` +
+    `<span class="ssh-cursor" aria-hidden="true"></span><span class="d-prompt-cmd">@${site}</span></span>` +
     `<button class="ssh-enter" type="submit" aria-label="sign in">[enter]</button></p>`;
   const body =
     `<h1 class="sr-only">sign in</h1><div class="ssh">` +
     `<div data-ssh-log aria-live="polite"></div>` +
-    `<form class="ssh-line" data-passkey-form data-start="/signin/start">${prompt}<input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}"></form>` +
+    `<form class="ssh-line" data-passkey-form data-start="/signin/start" data-site="${site}">${prompt}<input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}"></form>` +
     `<form class="ssh-line" data-ssh-password="/signin/password" method="post" action="/signin/password" hidden><p><label class="ssh-pass-label" for="ssh-pass"></label> ` +
     `<input id="ssh-pass" class="ssh-user ssh-pass" type="password" name="password" autocomplete="current-password" size="1"><span class="ssh-cursor" aria-hidden="true"></span></p></form>` +
     `<p class="ssh-actions"><button class="d-btn d-btn--primary" type="button" data-passkey="get" data-options="/signin/options" data-verify="/signin/verify">use passkey</button></p>` +
-    `<p class="ssh-comment"># no passkey yet? ask Marco for a setup link.</p>` +
+    `<p class="ssh-comment"># no passkey yet? ask ${escapeHtml(c.env.ADMIN_CONTACT)} for a setup link.</p>` +
     `<noscript><p class="ssh-comment"># this page needs JavaScript for passkeys.</p></noscript></div>`;
   return html(layout({ title: "sign in", body, path: "/signin", csrf: c.csrf, scripts: [PASSKEY_SCRIPT], header: false }));
 }

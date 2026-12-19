@@ -19,21 +19,23 @@ it("sign-in page is an ssh prompt with an inline user box, no-store", async () =
   expect(r.status).toBe(200);
   expect(r.headers.get("cache-control")).toBe("no-store");
   const body = await r.text();
-  expect(body).toContain('<span class="d-prompt-id">guest@marcopisco.com</span>');
+  expect(body).toContain('<span class="d-prompt-id">guest@auth.example.test</span>');
   expect(body).toMatch(/<span class="d-prompt-cmd">ssh <\/span><span class="ssh-target"><input [^>]*class="ssh-user"/);
   const input = body.match(/<input [^>]*class="ssh-user"[^>]*>/)![0];
   for (const attr of ['autocomplete="username webauthn"', "autofocus", 'placeholder="user"', 'name="user"', 'size="4"'])
     expect(input).toContain(attr);
   expect(input).not.toContain("required");
+  // The default SITE_NAME is the issuer's host (auth.example.test in tests).
   // A blinking block cursor drawn after the text (the native caret is hidden), then the host.
-  expect(body).toMatch(/class="ssh-user"[^>]*><span class="ssh-cursor" aria-hidden="true"><\/span><span class="d-prompt-cmd">@marcopisco.com<\/span>/);
+  expect(body).toMatch(/class="ssh-user"[^>]*><span class="ssh-cursor" aria-hidden="true"><\/span><span class="d-prompt-cmd">@auth.example.test<\/span>/);
   expect(body).toContain('data-passkey="get"');
   expect(body).toContain('<button class="ssh-enter" type="submit" aria-label="sign in">[enter]</button>');
   expect(body).toContain('value="/admin/users"');
-  expect(body).toContain("# no passkey yet? ask Marco for a setup link.");
+  expect(body).toContain("# no passkey yet? ask the admin for a setup link.");
   expect(body).toContain("<noscript><p class=\"ssh-comment\"># this page needs JavaScript for passkeys.</p></noscript>");
   expect(body).toContain("data-ssh-log");
   expect(body).toContain('href="/auth.css"');
+  expect(body).toContain('data-site="auth.example.test"');
 });
 it("discoverable sign-in creates a session", async () => {
   const u = await seedUser(); const a = await enroll(new TestBrowser(), u); const b = new TestBrowser();
@@ -167,7 +169,7 @@ it("sign-in page has a use passkey button under the prompt", async () => {
   // The ssh password line, hidden until /signin/start answers "password".
   expect(body).toMatch(/<form class="ssh-line" data-ssh-password="\/signin\/password" method="post" action="\/signin\/password" hidden>/);
   expect(body).toMatch(/<input [^>]*class="ssh-user ssh-pass" type="password" name="password" autocomplete="current-password"/);
-  expect(body.indexOf("use passkey")).toBeGreaterThan(body.indexOf("@marcopisco.com"));
+  expect(body.indexOf("use passkey")).toBeGreaterThan(body.indexOf("@auth.example.test"));
 });
 it("M8: the ssh password form posts to /signin/password (no JS fallback leaks the password into a GET)", async () => {
   const body = await (await new TestBrowser().get("/signin")).text();

@@ -17,7 +17,8 @@ const SSH_MESSAGES = {
   AbortError: "Permission denied (passkey).",
   NotSupportedError: "This browser can't use passkeys.",
 };
-const SSH_GENERIC = "Connection closed by marcopisco.com.";
+/** @param {string} site */
+const sshClosed = (site) => `Connection closed by ${site}.`;
 
 class ServerError extends Error {
   /** @param {string} message @param {number} status */
@@ -43,12 +44,12 @@ export function errorMessage(err) {
   return name && name in MESSAGES ? MESSAGES[/** @type {keyof typeof MESSAGES} */ (name)] : GENERIC;
 }
 
-/** Output line for the ssh-style sign-in page. @param {unknown} err */
-export function sshMessage(err) {
+/** Output line for the ssh-style sign-in page. @param {unknown} err @param {string} site the host shown in the prompt */
+export function sshMessage(err, site) {
   if (err instanceof ServerError && err.status === 401) return "Permission denied (password).";
   if (err instanceof ServerError && err.status === 429) return "Too many attempts. Wait a minute and try again.";
   const name = errorName(err);
-  return name && name in SSH_MESSAGES ? SSH_MESSAGES[/** @type {keyof typeof SSH_MESSAGES} */ (name)] : SSH_GENERIC;
+  return name && name in SSH_MESSAGES ? SSH_MESSAGES[/** @type {keyof typeof SSH_MESSAGES} */ (name)] : sshClosed(site);
 }
 
 function csrfToken() {
@@ -139,6 +140,8 @@ function bindSsh(passkeyButton, log, form) {
   const prompt = form.querySelector(".d-prompt");
   const input = /** @type {HTMLInputElement | null} */ (form.querySelector(".ssh-user"));
   const actions = document.querySelector(".ssh-actions");
+  // The host in the prompt (SITE_NAME), rendered by the server.
+  const site = form.dataset.site ?? "";
   // The box is exactly as wide as its text, so the block cursor sits right after it (placeholder "user" = 4ch).
   input?.addEventListener("input", () => {
     input.style.width = `${input.value ? input.value.length : 4}ch`;
@@ -152,7 +155,7 @@ function bindSsh(passkeyButton, log, form) {
     line.querySelector(".ssh-cursor")?.remove();
     line.querySelector(".ssh-enter")?.remove();
     const host = line.querySelectorAll(".d-prompt-cmd")[1];
-    if (host && !user) host.textContent = "marcopisco.com";
+    if (host && !user) host.textContent = site;
     log.append(line);
   }
 
@@ -174,7 +177,7 @@ function bindSsh(passkeyButton, log, form) {
     try {
       welcome(await ceremony("get", passkeyButton.dataset.options ?? "", passkeyButton.dataset.verify ?? "", formFields(form)));
     } catch (err) {
-      log.append(outputLine(sshMessage(err)));
+      log.append(outputLine(sshMessage(err, site)));
       setBusy(false);
     }
   }
@@ -190,7 +193,7 @@ function bindSsh(passkeyButton, log, form) {
       if (method === "password") return passwordStep(user);
       return passkey();
     } catch (err) {
-      log.append(outputLine(sshMessage(err)));
+      log.append(outputLine(sshMessage(err, site)));
       setBusy(false);
     }
   }
@@ -201,15 +204,15 @@ function bindSsh(passkeyButton, log, form) {
   /** @type {string} */
   let passwordUser = "";
 
-  /** Shows ssh's "<user>@marcopisco.com's password:" line. Nothing typed is echoed. @param {string} user */
+  /** Shows ssh's "<user>@<site>'s password:" line. Nothing typed is echoed. @param {string} user */
   function passwordStep(user) {
     if (!passwordForm || !passwordInput || !passwordLabel) {
-      log.append(outputLine(SSH_GENERIC));
+      log.append(outputLine(sshClosed(site)));
       setBusy(false);
       return;
     }
     passwordUser = user;
-    passwordLabel.textContent = `${user}@marcopisco.com's password:`;
+    passwordLabel.textContent = `${user}@${site}'s password:`;
     passwordInput.value = "";
     passwordForm.hidden = false;
     passwordInput.focus();
@@ -226,7 +229,7 @@ function bindSsh(passkeyButton, log, form) {
       const fields = formFields(form);
       welcome(await post(passwordForm.dataset.sshPassword ?? "", { user: passwordUser, password, returnTo: fields.returnTo ?? "" }));
     } catch (err) {
-      log.append(outputLine(sshMessage(err)));
+      log.append(outputLine(sshMessage(err, site)));
       setBusy(false);
     }
   });

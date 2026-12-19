@@ -9,5 +9,3 @@ export const REFRESH_TTL_S = 2_592_000; // 30 days, MCP clients only
 export const SCOPES = ["openid", "email", "profile", "groups"] as const;
 
 export const COOKIES = { session: "__Host-session", csrf: "__Host-csrf", challenge: "__Host-webauthn" } as const;
-
-export const RP_NAME = "auth.marcopisco.com";

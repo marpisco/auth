@@ -15,6 +15,8 @@ export interface LayoutOptions {
 }
 
 export const AUTH_CSS = "/auth.css";
+/** Optional token overrides (public/theme.css), loaded last. */
+export const THEME_CSS = "/theme.css";
 
 function firstName(user: User): string {
   return (user.name.trim().split(/\s+/)[0] || user.email.split("@")[0]).toLowerCase();
@@ -49,7 +51,7 @@ function nav(user: User, csrf: string): string {
 
 export function layout(opts: LayoutOptions): string {
   const head =
-    `<meta name="csrf-token" content="${escapeHtml(opts.csrf)}"><link rel="stylesheet" href="${AUTH_CSS}">` +
+    `<meta name="csrf-token" content="${escapeHtml(opts.csrf)}"><link rel="stylesheet" href="${AUTH_CSS}"><link rel="stylesheet" href="${THEME_CSS}">` +
     (opts.scripts ?? []).map((s) => `<script type="module" src="${escapeHtml(s)}"></script>`).join("");
   const user = opts.user ? firstName(opts.user) : "guest";
   const header = `<header>${prompt({ user, host: "auth", path: opts.path, command: opts.title })}${opts.user ? nav(opts.user, opts.csrf) : ""}</header>`;

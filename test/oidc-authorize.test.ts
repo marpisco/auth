@@ -37,6 +37,7 @@ it("user not in the client's group → 403 page, no redirect, no code", async ()
   expect(r.headers.get("cache-control")).toBe("no-store");
   const body = await r.text();
   expect(body).toContain("no access"); expect(body).toContain("<code>ss</code>");
+  expect(body).toContain("ask the admin to add you.");
   expect(await env.DB.prepare("SELECT count(*) AS n FROM auth_codes").first("n")).toBe(0);
 });
 it.each(["https://ss.nvld.dev/auth/callback/", "https://SS.nvld.dev/auth/callback", "https://evil.example/cb", "https://ss.nvld.dev/auth/callback?x=1", ""])(

@@ -1,7 +1,8 @@
-// Runs SQL against D1 `auth` through wrangler (argument array, no shell).
-export async function d1Execute(statements: string[], target: "local" | "remote"): Promise<Record<string, unknown>[][]> {
+// Runs SQL against the D1 bound as `DB` through wrangler (argument array, no shell).
+// env picks a wrangler environment (`--env production`); omit it for the top-level config.
+export async function d1Execute(statements: string[], target: "local" | "remote", env?: string): Promise<Record<string, unknown>[][]> {
   const proc = Bun.spawn(
-    [process.execPath, "x", "wrangler", "d1", "execute", "auth", `--${target}`, "--json", "--command", statements.join(";\n")],
+    [process.execPath, "x", "wrangler", "d1", "execute", "DB", `--${target}`, ...(env ? ["--env", env] : []), "--json", "--command", statements.join(";\n")],
     { stdout: "pipe", stderr: "pipe" },
   );
   const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);

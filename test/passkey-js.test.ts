@@ -14,6 +14,7 @@ it.each([
   ["NotAllowedError", "Permission denied (passkey)."],
   ["AbortError", "Permission denied (passkey)."],
   ["NotSupportedError", "This browser can't use passkeys."],
-])("ssh: %s → %s", (name, msg) => expect(sshMessage(new DOMException("x", name))).toBe(msg));
-it("ssh: anything else → connection closed", () => expect(sshMessage(new Error("boom"))).toBe("Connection closed by marcopisco.com."));
+])("ssh: %s → %s", (name, msg) => expect(sshMessage(new DOMException("x", name), "example.com")).toBe(msg));
+it("ssh: anything else → connection closed by the site", () => expect(sshMessage(new Error("boom"), "example.com")).toBe("Connection closed by example.com."));
+it("passkey.js has no hard-coded host", () => expect(source as string).not.toMatch(/marcopisco/));
 it("passkey.js never writes HTML", () => expect(source as string).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML/));

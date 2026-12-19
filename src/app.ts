@@ -5,6 +5,7 @@ import { csrfOk, isSameOrigin } from "./lib/guard";
 import { json, redirect } from "./lib/http";
 import { matchRoute, type Ctx, type Route } from "./lib/router";
 import { nowS } from "./lib/time";
+import { resolveEnv } from "./lib/site";
 import { randomToken } from "./lib/tokens";
 import { accountRoutes } from "./routes/account";
 import { adminApiKeyRoutes } from "./routes/admin/apiKeys";
@@ -80,8 +81,9 @@ async function dispatch(c: Ctx, match: ReturnType<typeof matchRoute>, csrfCookie
   return route.handler(c);
 }
 
-export async function handleRequest(request: Request, env: Env, exec: ExecutionContext): Promise<Response> {
+export async function handleRequest(request: Request, rawEnv: Env, exec: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
+  const env = resolveEnv(rawEnv, url);
   const cookies = parseCookies(request.headers.get("Cookie"));
   const csrfCookie = cookies.get(COOKIES.csrf);
   const csrf = csrfCookie ?? randomToken();

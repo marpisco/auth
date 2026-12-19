@@ -65,7 +65,7 @@ async function authorize(c: Ctx): Promise<Response> {
     const group = await getGroup(c.env.DB, check.client.allowedGroupId);
     const message = check.client.mcp
       ? "<p>no access: this app is for admins only.</p>"
-      : `<p>no access: your account isn't in the group this app needs (<code>${escapeHtml(group?.name ?? "?")}</code>). ask Marco to add you.</p>`;
+      : `<p>no access: your account isn't in the group this app needs (<code>${escapeHtml(group?.name ?? "?")}</code>). ask ${escapeHtml(c.env.ADMIN_CONTACT)} to add you.</p>`;
     const body = `<h1>no access</h1>${notice({ kind: "error", html: message })}<p><a href="/account">go to your account</a></p>`;
     return html(layout({ title: "no access", body, user, path: "/oauth2/authorize", csrf: c.csrf }), { status: 403 });
   }

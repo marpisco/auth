@@ -8,7 +8,6 @@ import {
   type PublicKeyCredentialRequestOptionsJSON,
   type RegistrationResponseJSON,
 } from "@simplewebauthn/server";
-import { RP_NAME } from "./config";
 import type { Passkey } from "./db/passkeys";
 import type { User } from "./db/users";
 
@@ -20,7 +19,7 @@ function expectedOrigin(env: Env): string {
 
 export function registrationOptions(env: Env, user: User, existing: Passkey[]): Promise<PublicKeyCredentialCreationOptionsJSON> {
   return generateRegistrationOptions({
-    rpName: RP_NAME,
+    rpName: env.RP_ID, // the name authenticators show next to the passkey
     rpID: env.RP_ID,
     userID: new TextEncoder().encode(user.id),
     userName: user.email,

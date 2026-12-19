@@ -1,0 +1,11 @@
+/*
+ * Optional theme. Loaded after the design CSS and auth.css, so anything set here wins.
+ * Empty by default: the look comes from @marpisco/design. To restyle, override its tokens, for example:
+ *
+ *   :root { --accent: #ffb86c; --accent-hover: #ffd7a8; }
+ *
+ * Tokens: --bg, --text, --heading, --muted, --subtle, --accent, --accent-hover, --date, --stack, --danger,
+ * --surface, --border, --font-mono.
+ *
+ * Served with the default asset cache (revalidated on every load), so edits show up on the next deploy.
+ */
