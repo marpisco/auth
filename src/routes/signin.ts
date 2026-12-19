@@ -4,7 +4,7 @@ import { isoBase64URL } from "@simplewebauthn/server/helpers";
 import { COOKIES } from "../config";
 import { challengeCookie, createChallenge, takeChallenge } from "../db/challenges";
 import { getPasskeyByCredentialId, recordPasskeyUse } from "../db/passkeys";
-import { createSession, sessionCookie } from "../db/sessions";
+import { createSession, deleteSession, sessionCookie } from "../db/sessions";
 import { getUser } from "../db/users";
 import { readJson, str } from "../lib/body";
 import { clearCookie, parseCookies } from "../lib/cookies";
@@ -76,6 +76,7 @@ async function verify(c: Ctx): Promise<Response> {
 
   const now = nowS();
   await recordPasskeyUse(db, passkey.id, result.newCounter, now);
+  if (c.session) await deleteSession(db, c.session.id);
   const { token } = await createSession(db, user.id, c.request.headers.get("User-Agent") ?? "");
   const res = json({ redirect: safeReturnTo(str(body?.returnTo) ?? null, c.env.ISSUER) });
   res.headers.append("Set-Cookie", sessionCookie(token));

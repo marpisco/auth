@@ -120,3 +120,9 @@ it("dot-segment tricks in return_to fall back to /account", async () => {
   for (const v of ["/.//evil.example", "/a/..//evil.example", "/%2e//evil.example"])
     expect((await b.get(`/signin?return_to=${encodeURIComponent(v)}`)).headers.get("location")).toBe("/account");
 });
+it("signing in while signed in replaces the old session", async () => {
+  const u = await seedUser(); const a = await enroll(new TestBrowser(), u);
+  const b = new TestBrowser(); const oldSid = await signIn(b, await seedUser());
+  expect((await signInWith(b, a)).status).toBe(200);
+  expect(await env.DB.prepare("SELECT id FROM sessions WHERE id = ?").bind(oldSid).first()).toBeNull();
+});
