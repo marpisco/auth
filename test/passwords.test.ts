@@ -203,3 +203,14 @@ describe("M1 account limiter keys", () => {
     expect((await b.postForm("/account/password", { current: PW, password: next, confirm: next })).headers.get("location")).toBe("/account?notice=password-set");
   }, 180000);
 });
+
+describe("M2 clear password", () => {
+  it("clearing a user's password also ends their sessions, and the page says so", async () => {
+    const a = new TestBrowser(); await signIn(a, await seedUser({ admin: true }));
+    const u = await passwordUser(); const ub = new TestBrowser(); const sid = await signIn(ub, u);
+    expect(await (await a.get(`/admin/users/${u.id}`)).text()).toContain("clearing or revoking the password signs the user out everywhere");
+    await a.postForm(`/admin/users/${u.id}/password-clear`, {});
+    expect(await getPasswordHash(env.DB, u.id)).toBeNull();
+    expect(await env.DB.prepare("SELECT id FROM sessions WHERE id = ?").bind(sid).first()).toBeNull();
+  }, 30000);
+});

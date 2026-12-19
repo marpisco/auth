@@ -101,6 +101,7 @@ async function detail(c: Ctx): Promise<Response> {
   const act = (path: string, label: string, variant?: "danger" | "ghost") => ({ action: `${base}/${path}`, label, variant });
   const passwd =
     `<p><span class="muted">password</span> ${user.passwordAllowed ? (user.hasPassword ? "allowed, set" : "allowed, not set yet") : "not allowed (passkeys only)"}</p>` +
+    (user.passwordAllowed ? `<p class="muted">clearing or revoking the password signs the user out everywhere.</p>` : "") +
     actionButtons(
       c.csrf,
       user.passwordAllowed
@@ -136,7 +137,11 @@ function passwordAction(kind: "allow" | "revoke" | "clear"): Route["handler"] {
     const user = await getUser(c.env.DB, c.params.id);
     if (!user) return errorPage(c, 404, "not found", "that user doesn't exist.");
     if (kind === "allow") await setPasswordAllowed(c.env.DB, user.id, true);
-    if (kind === "clear") await clearPassword(c.env.DB, user.id);
+    if (kind === "clear") {
+      // Sessions may have started with that password: they end with it.
+      await clearPassword(c.env.DB, user.id);
+      await deleteSessionsForUser(c.env.DB, user.id);
+    }
     if (kind === "revoke") {
       // Revoking clears the hash and ends the user's sessions (some may have started with the password).
       await setPasswordAllowed(c.env.DB, user.id, false);
