@@ -16,10 +16,24 @@ export const DUMMY_PHC = "$argon2id$v=19$m=65536,t=3,p=4$PAcyXfpmh8FYMKq30mr4Dw$
 // Per-isolate queue: each argon2 run takes 64 MiB in a fresh WASM instance, so two at once could pass the
 // isolate's 128 MB limit. A module-level promise chain is a lock, not request state.
 let queue: Promise<unknown> = Promise.resolve();
+let jobs = 0;
+
+/** At most this many argon2 runs may be running or waiting in one isolate; more are refused, not queued. */
+export const MAX_ARGON2_JOBS = 8;
+
+export class Argon2BusyError extends Error {
+  constructor() {
+    super("argon2 queue full");
+  }
+}
 
 /** Runs `fn` after every earlier argon2 run in this isolate has finished, failed or not. */
 export function withArgon2Lock<T>(fn: () => Promise<T>): Promise<T> {
-  const run = queue.then(fn, fn);
+  if (jobs >= MAX_ARGON2_JOBS) return Promise.reject(new Argon2BusyError());
+  jobs++;
+  const run = queue.then(fn, fn).finally(() => {
+    jobs--;
+  });
   queue = run.catch(() => undefined);
   return run;
 }
@@ -29,11 +43,12 @@ export async function hashPassword(password: string): Promise<string> {
   return withArgon2Lock(() => argon2id({ ...PARAMS, password, salt, outputType: "encoded" }));
 }
 
-/** Never throws: a malformed hash is just a mismatch. */
+/** A malformed hash is just a mismatch; only a full queue (Argon2BusyError) throws. */
 export async function verifyPassword(password: string, phc: string): Promise<boolean> {
   try {
     return await withArgon2Lock(() => argon2Verify({ password, hash: phc }));
-  } catch {
+  } catch (err) {
+    if (err instanceof Argon2BusyError) throw err;
     return false;
   }
 }

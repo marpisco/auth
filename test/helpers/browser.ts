@@ -4,6 +4,8 @@ import { env, exports } from "cloudflare:workers";
 export class TestBrowser {
   private jar = new Map<string, string>();
   readonly base: string;
+  /** Each browser gets its own client IP (benchmarking range), so per-IP limits don't leak between tests. */
+  readonly ip = `198.18.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 256)}`;
 
   constructor(base: string = env.ISSUER) {
     this.base = base;
@@ -70,6 +72,7 @@ export class TestBrowser {
 
   private async send(path: string, init: { method: string; headers: Record<string, string>; body?: BodyInit }): Promise<Response> {
     const headers = new Headers(init.headers);
+    if (!headers.has("CF-Connecting-IP")) headers.set("CF-Connecting-IP", this.ip);
     if (this.jar.size > 0) headers.set("Cookie", [...this.jar].map(([k, v]) => `${k}=${v}`).join("; "));
     const res = await exports.default.fetch(new Request(new URL(path, this.base), { ...init, headers, redirect: "manual" }));
     for (const line of res.headers.getSetCookie()) {

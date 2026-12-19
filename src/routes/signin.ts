@@ -6,7 +6,8 @@ import { challengeCookie, createChallenge, takeChallenge } from "../db/challenge
 import { getPasskeyByCredentialId, recordPasskeyUse } from "../db/passkeys";
 import { createSession, deleteSession, sessionCookie } from "../db/sessions";
 import { getLoginRecord, getUser, getUserByLogin } from "../db/users";
-import { DUMMY_PHC, passwordHasher } from "../lib/password";
+import { clientBucket } from "../lib/ip";
+import { Argon2BusyError, DUMMY_PHC, passwordHasher } from "../lib/password";
 import { readJson, str } from "../lib/body";
 import { clearCookie, parseCookies } from "../lib/cookies";
 import { html, json, redirect, safeReturnTo } from "../lib/http";
@@ -60,6 +61,7 @@ async function page(c: Ctx): Promise<Response> {
  * fails after a dummy hash check), so the only thing this reveals is that a name is passkey-only.
  */
 async function start(c: Ctx): Promise<Response> {
+  if (!(await c.env.SIGNIN_IP_LIMITER.limit({ key: `start:${clientBucket(c.request)}` })).success) return tooMany();
   const body = await readJson(c.request);
   const login = str(body?.user)?.trim() ?? "";
   if (!login) return json({ method: "passkey" });
@@ -85,8 +87,7 @@ async function passwordSignin(c: Ctx): Promise<Response> {
   const body = await readJson(c.request);
   const login = (str(body?.user) ?? "").trim().toLowerCase();
   const password = str(body?.password) ?? "";
-  const ip = c.request.headers.get("CF-Connecting-IP") ?? "unknown";
-  if (!(await c.env.SIGNIN_IP_LIMITER.limit({ key: ip })).success) return tooMany();
+  if (!(await c.env.SIGNIN_IP_LIMITER.limit({ key: `password:${clientBucket(c.request)}` })).success) return tooMany();
   if (!login || !password || password.length > 128) return json(DENIED, { status: 401 });
 
   const record = await getLoginRecord(db, login);
@@ -94,7 +95,14 @@ async function passwordSignin(c: Ctx): Promise<Response> {
   if (!(await c.env.SIGNIN_ACCOUNT_LIMITER.limit({ key: accountKey })).success) return tooMany();
   const user = record?.user;
   const phc = user && !user.disabled && user.passwordAllowed ? record.passwordHash : null;
-  const ok = (await passwordHasher.verify(password, phc ?? DUMMY_PHC)) && phc !== null;
+  let ok: boolean;
+  try {
+    ok = (await passwordHasher.verify(password, phc ?? DUMMY_PHC)) && phc !== null;
+  } catch (err) {
+    // A flood of attempts filled this isolate's argon2 queue: refuse instead of queueing without bound.
+    if (err instanceof Argon2BusyError) return json({ error: "busy" }, { status: 503, headers: { "Retry-After": "5" } });
+    throw err;
+  }
   if (!ok || !user) {
     console.log(JSON.stringify({ event: "password_signin_failed" }));
     return json(DENIED, { status: 401 });
