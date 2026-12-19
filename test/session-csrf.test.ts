@@ -55,3 +55,11 @@ it("first visit issues the __Host-csrf cookie and puts the token in the page", a
   expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
   expect(await r.text()).toContain(`<meta name="csrf-token" content="${token}">`);
 });
+it("nav: sign out is a link-style button in an inline form, on the same line as the links", async () => {
+  const b = new TestBrowser(); await signIn(b, await seedUser());
+  const body = await (await b.get("/account")).text();
+  const nav = body.match(/<nav aria-label="main">.*?<\/nav>/)![0];
+  expect(nav).toMatch(/<a href="\/account">account<\/a> <form class="d-inline-form" action="\/signout" method="post">/);
+  expect(nav).toContain('<button class="d-btn d-btn--link" type="submit">sign out</button>');
+  expect(nav).toContain('name="csrf"');
+});

@@ -39,8 +39,8 @@ async function page(c: Ctx): Promise<Response> {
   // (passkeys are discoverable); Enter or [enter] starts the passkey prompt, passkey.js prints the output lines.
   const prompt =
     `<p class="d-prompt"><span class="d-prompt-id">guest@marcopisco.com</span><span class="d-prompt-sep">:</span><span class="d-prompt-path">~</span><span class="d-prompt-sign">$</span> ` +
-    `<span class="d-prompt-cmd">ssh </span><span class="ssh-target"><input class="ssh-user" name="user" type="text" autocomplete="username webauthn" autofocus placeholder="user" aria-label="user (optional)" autocapitalize="off" spellcheck="false">` +
-    `<span class="d-prompt-cmd">@marcopisco.com</span></span>` +
+    `<span class="d-prompt-cmd">ssh </span><span class="ssh-target"><input class="ssh-user" name="user" type="text" size="4" autocomplete="username webauthn" autofocus placeholder="user" aria-label="user (optional)" autocapitalize="off" spellcheck="false">` +
+    `<span class="ssh-cursor" aria-hidden="true"></span><span class="d-prompt-cmd">@marcopisco.com</span></span>` +
     `<button class="ssh-enter" type="button" data-passkey="get" data-options="/signin/options" data-verify="/signin/verify" aria-label="sign in with a passkey">[enter]</button></p>`;
   const body =
     `<h1 class="sr-only">sign in</h1><div class="ssh">` +

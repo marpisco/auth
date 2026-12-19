@@ -128,6 +128,10 @@ function bindNotice(button, status, form) {
 function bindSsh(button, log, form) {
   const prompt = form.querySelector(".d-prompt");
   const input = /** @type {HTMLInputElement | null} */ (form.querySelector(".ssh-user"));
+  // The box grows with its text so the block cursor sits right after it (placeholder "user" = 4).
+  input?.addEventListener("input", () => {
+    input.size = input.value ? input.value.length : 4;
+  });
   button.addEventListener("click", async () => {
     if (form.hidden || !prompt) return;
     // Echo the command as plain text: the live input and the [enter] button become text.

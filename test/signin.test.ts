@@ -22,10 +22,11 @@ it("sign-in page is an ssh prompt with an inline user box, no-store", async () =
   expect(body).toContain('<span class="d-prompt-id">guest@marcopisco.com</span>');
   expect(body).toMatch(/<span class="d-prompt-cmd">ssh <\/span><span class="ssh-target"><input [^>]*class="ssh-user"/);
   const input = body.match(/<input [^>]*class="ssh-user"[^>]*>/)![0];
-  for (const attr of ['autocomplete="username webauthn"', "autofocus", 'placeholder="user"', 'name="user"'])
+  for (const attr of ['autocomplete="username webauthn"', "autofocus", 'placeholder="user"', 'name="user"', 'size="4"'])
     expect(input).toContain(attr);
   expect(input).not.toContain("required");
-  expect(body).toContain('<span class="d-prompt-cmd">@marcopisco.com</span>');
+  // A blinking block cursor drawn after the text (the native caret is hidden), then the host.
+  expect(body).toMatch(/class="ssh-user"[^>]*><span class="ssh-cursor" aria-hidden="true"><\/span><span class="d-prompt-cmd">@marcopisco.com<\/span>/);
   expect(body).toContain('data-passkey="get"');
   expect(body).toContain('aria-label="sign in with a passkey"');
   expect(body).toContain('value="/admin/users"');

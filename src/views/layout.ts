@@ -1,4 +1,4 @@
-import { button, escapeHtml, notice, page, prompt } from "@marpisco/design";
+import { button, escapeHtml, inlineForm, notice, page, prompt } from "@marpisco/design";
 import type { User } from "../db/users";
 import { html } from "../lib/http";
 import type { Ctx } from "../lib/router";
@@ -43,7 +43,8 @@ export function actionButtons(csrf: string, actions: { action: string; label: st
 
 function nav(user: User, csrf: string): string {
   const admin = user.isAdmin ? ` <a href="/admin/users">admin</a>` : "";
-  return `<nav aria-label="main"><form method="post" action="/signout">${csrfField(csrf)}<a href="/account">account</a>${admin} ${button({ label: "sign out", type: "submit", variant: "ghost" })}</form></nav>`;
+  const signOut = inlineForm({ action: "/signout", html: csrfField(csrf) + button({ label: "sign out", type: "submit", variant: "link" }) });
+  return `<nav aria-label="main"><a href="/account">account</a> ${admin ? `${admin.trim()} ` : ""}${signOut}</nav>`;
 }
 
 export function layout(opts: LayoutOptions): string {
