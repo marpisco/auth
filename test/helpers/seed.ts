@@ -1,4 +1,7 @@
 import { env } from "cloudflare:workers";
+import type { PublicKeyCredentialCreationOptionsJSON } from "@simplewebauthn/server";
+import { createSetupLink } from "../../src/db/setupLinks";
+import { SoftAuthenticator } from "./authenticator";
 import { createSession } from "../../src/db/sessions";
 import { addMember, createGroup, getGroupByName } from "../../src/db/groups";
 import { createUser, setUserFlags, type User } from "../../src/db/users";
@@ -27,4 +30,14 @@ export async function signIn(browser: TestBrowser, user: User): Promise<string> 
   const { token, session } = await createSession(env.DB, user.id, "test");
   browser.setCookie("__Host-session", token);
   return session.id;
+}
+
+/** Enrolls a passkey for `user` through a fresh setup link on `browser` (which ends signed in as `user`). */
+export async function enroll(browser: TestBrowser, user: User, auth?: SoftAuthenticator): Promise<SoftAuthenticator> {
+  const a = auth ?? new SoftAuthenticator({ rpId: env.RP_ID, origin: env.ISSUER });
+  const { token } = await createSetupLink(env.DB, user.id, "cli");
+  const opts = await (await browser.postJson(`/setup/${token}/options`, {})).json<PublicKeyCredentialCreationOptionsJSON>();
+  const res = await browser.postJson(`/setup/${token}/verify`, { response: await a.register(opts), name: "passkey" });
+  if (res.status !== 200) throw new Error(`enroll failed: ${res.status}`);
+  return a;
 }

@@ -7,10 +7,11 @@ import { matchRoute, type Ctx, type Route } from "./lib/router";
 import { nowS } from "./lib/time";
 import { randomToken } from "./lib/tokens";
 import { homeRoutes } from "./routes/home";
+import { setupRoutes } from "./routes/setup";
 import { signinRoutes } from "./routes/signin";
 import { errorPage } from "./views/layout";
 
-const routes: Route[] = [...homeRoutes, ...signinRoutes];
+const routes: Route[] = [...homeRoutes, ...signinRoutes, ...setupRoutes];
 
 async function submittedCsrf(request: Request): Promise<string | null> {
   const header = request.headers.get("X-CSRF-Token");
