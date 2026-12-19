@@ -1,6 +1,6 @@
 import type { PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/server";
 import { env } from "cloudflare:workers";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { listPasskeys } from "../src/db/passkeys";
 import { setUserFlags } from "../src/db/users";
 import type { SoftAuthenticator } from "./helpers/authenticator";
@@ -28,7 +28,7 @@ it("sign-in page is an ssh prompt with an inline user box, no-store", async () =
   // A blinking block cursor drawn after the text (the native caret is hidden), then the host.
   expect(body).toMatch(/class="ssh-user"[^>]*><span class="ssh-cursor" aria-hidden="true"><\/span><span class="d-prompt-cmd">@marcopisco.com<\/span>/);
   expect(body).toContain('data-passkey="get"');
-  expect(body).toContain('aria-label="sign in with a passkey"');
+  expect(body).toContain('<button class="ssh-enter" type="submit" aria-label="sign in">[enter]</button>');
   expect(body).toContain('value="/admin/users"');
   expect(body).toContain("# no passkey yet? ask Marco for a setup link.");
   expect(body).toContain("<noscript><p class=\"ssh-comment\"># this page needs JavaScript for passkeys.</p></noscript>");
@@ -138,4 +138,31 @@ it("signing in while signed in replaces the old session", async () => {
   const b = new TestBrowser(); const oldSid = await signIn(b, await seedUser());
   expect((await signInWith(b, a)).status).toBe(200);
   expect(await env.DB.prepare("SELECT id FROM sessions WHERE id = ?").bind(oldSid).first()).toBeNull();
+});
+
+describe("POST /signin/start", () => {
+  const start = async (user: string) => {
+    const r = await new TestBrowser().postJson("/signin/start", { user });
+    expect(r.headers.get("cache-control")).toBe("no-store");
+    return { status: r.status, body: await r.json<Record<string, unknown>>() };
+  };
+  it("passkey-only user (by username or email) → passkey", async () => {
+    await seedUser({ email: "pk@x.test" });
+    expect(await start("pk")).toEqual({ status: 200, body: { method: "passkey" } });
+    expect(await start(" PK@x.test ")).toEqual({ status: 200, body: { method: "passkey" } });
+  });
+  it("unknown and disabled users get the password method, same shape", async () => {
+    await seedUser({ email: "off@x.test", disabled: true });
+    expect(await start("nobody")).toEqual({ status: 200, body: { method: "password" } });
+    expect(await start("off")).toEqual({ status: 200, body: { method: "password" } });
+  });
+  it("needs the CSRF token like every form post", async () => {
+    expect((await new TestBrowser().postJson("/signin/start", { user: "x" }, { csrf: false })).status).toBe(403);
+  });
+});
+it("sign-in page has a use passkey button under the prompt", async () => {
+  const body = await (await new TestBrowser().get("/signin")).text();
+  expect(body).toMatch(/<button class="d-btn d-btn--primary" type="button" data-passkey="get" data-options="\/signin\/options" data-verify="\/signin\/verify">use passkey<\/button>/);
+  expect(body).toContain('data-start="/signin/start"');
+  expect(body.indexOf("use passkey")).toBeGreaterThan(body.indexOf("@marcopisco.com"));
 });

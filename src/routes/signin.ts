@@ -5,7 +5,7 @@ import { COOKIES } from "../config";
 import { challengeCookie, createChallenge, takeChallenge } from "../db/challenges";
 import { getPasskeyByCredentialId, recordPasskeyUse } from "../db/passkeys";
 import { createSession, deleteSession, sessionCookie } from "../db/sessions";
-import { getUser } from "../db/users";
+import { getUser, getUserByLogin } from "../db/users";
 import { readJson, str } from "../lib/body";
 import { clearCookie, parseCookies } from "../lib/cookies";
 import { html, json, redirect, safeReturnTo } from "../lib/http";
@@ -41,14 +41,27 @@ async function page(c: Ctx): Promise<Response> {
     `<p class="d-prompt"><span class="d-prompt-id">guest@marcopisco.com</span><span class="d-prompt-sep">:</span><span class="d-prompt-path">~</span><span class="d-prompt-sign">$</span> ` +
     `<span class="d-prompt-cmd">ssh </span><span class="ssh-target"><input class="ssh-user" name="user" type="text" size="4" autocomplete="username webauthn" autofocus placeholder="user" aria-label="user (optional)" autocapitalize="off" spellcheck="false">` +
     `<span class="ssh-cursor" aria-hidden="true"></span><span class="d-prompt-cmd">@marcopisco.com</span></span>` +
-    `<button class="ssh-enter" type="button" data-passkey="get" data-options="/signin/options" data-verify="/signin/verify" aria-label="sign in with a passkey">[enter]</button></p>`;
+    `<button class="ssh-enter" type="submit" aria-label="sign in">[enter]</button></p>`;
   const body =
     `<h1 class="sr-only">sign in</h1><div class="ssh">` +
     `<div data-ssh-log aria-live="polite"></div>` +
-    `<form class="ssh-line" data-passkey-form>${prompt}<input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}"></form>` +
+    `<form class="ssh-line" data-passkey-form data-start="/signin/start">${prompt}<input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}"></form>` +
+    `<p class="ssh-actions"><button class="d-btn d-btn--primary" type="button" data-passkey="get" data-options="/signin/options" data-verify="/signin/verify">use passkey</button></p>` +
     `<p class="ssh-comment"># no passkey yet? ask Marco for a setup link.</p>` +
     `<noscript><p class="ssh-comment"># this page needs JavaScript for passkeys.</p></noscript></div>`;
   return html(layout({ title: "sign in", body, path: "/signin", csrf: c.csrf, scripts: [PASSKEY_SCRIPT], header: false }));
+}
+
+/**
+ * Which method the typed user signs in with. Unknown and disabled users answer "password" (the password step then
+ * fails after a dummy hash check), so the only thing this reveals is that a name is passkey-only.
+ */
+async function start(c: Ctx): Promise<Response> {
+  const body = await readJson(c.request);
+  const login = str(body?.user)?.trim() ?? "";
+  if (!login) return json({ method: "passkey" });
+  const user = await getUserByLogin(c.env.DB, login);
+  return json({ method: user && !user.disabled ? "passkey" : "password" });
 }
 
 // Every passkey is discoverable (residentKey required), so the browser finds it without a list. The email field
@@ -92,6 +105,7 @@ async function verify(c: Ctx): Promise<Response> {
 
 export const signinRoutes: Route[] = [
   { method: "GET", path: "/signin", handler: page },
+  { method: "POST", path: "/signin/start", handler: start },
   { method: "POST", path: "/signin/options", handler: options },
   { method: "POST", path: "/signin/verify", handler: verify },
 ];

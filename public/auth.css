@@ -102,3 +102,6 @@ main.d-shell:has(.auth-wide) {
 .auth-wide .d-table td {
   white-space: nowrap;
 }
+.ssh .ssh-actions {
+  margin-top: 16px;
+}

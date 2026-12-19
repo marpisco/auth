@@ -122,36 +122,85 @@ function bindNotice(button, status, form) {
 }
 
 /**
- * Sign-in page: each attempt prints the command and its output above a fresh prompt.
- * @param {HTMLButtonElement} button @param {Element} log @param {HTMLFormElement} form
+ * Sign-in page as an ssh session. Enter with a user asks /signin/start which method that user has; an empty user, or
+ * the "use passkey" button, goes straight to discoverable passkey sign-in. Each attempt prints the command and its
+ * output above a fresh prompt.
+ * @param {HTMLButtonElement} passkeyButton @param {Element} log @param {HTMLFormElement} form
  */
-function bindSsh(button, log, form) {
+function bindSsh(passkeyButton, log, form) {
   const prompt = form.querySelector(".d-prompt");
   const input = /** @type {HTMLInputElement | null} */ (form.querySelector(".ssh-user"));
+  const actions = document.querySelector(".ssh-actions");
   // The box grows with its text so the block cursor sits right after it (placeholder "user" = 4).
   input?.addEventListener("input", () => {
     input.size = input.value ? input.value.length : 4;
   });
-  button.addEventListener("click", async () => {
-    if (form.hidden || !prompt) return;
-    // Echo the command as plain text: the live input and the [enter] button become text.
-    const echo = /** @type {HTMLElement} */ (prompt.cloneNode(true));
-    const user = input?.value.trim() ?? "";
-    echo.querySelector(".ssh-user")?.replaceWith(document.createTextNode(user));
-    echo.querySelector(".ssh-enter")?.remove();
-    const host = echo.querySelectorAll(".d-prompt-cmd")[1];
+
+  /** Prints the command line as text: the live input and the [enter] button become plain text. @param {string} user */
+  function echo(user) {
+    if (!prompt) return;
+    const line = /** @type {HTMLElement} */ (prompt.cloneNode(true));
+    line.querySelector(".ssh-user")?.replaceWith(document.createTextNode(user));
+    line.querySelector(".ssh-cursor")?.remove();
+    line.querySelector(".ssh-enter")?.remove();
+    const host = line.querySelectorAll(".d-prompt-cmd")[1];
     if (host && !user) host.textContent = "marcopisco.com";
-    log.append(echo, outputLine("Authenticating with passkey..."));
-    form.hidden = true;
+    log.append(line);
+  }
+
+  /** @param {boolean} busy */
+  function setBusy(busy) {
+    form.hidden = busy;
+    if (actions instanceof HTMLElement) actions.hidden = busy;
+    if (!busy) input?.focus();
+  }
+
+  /** @param {{ redirect: string; name?: unknown }} result */
+  function welcome(result) {
+    log.append(outputLine(typeof result.name === "string" && result.name ? `Welcome, ${result.name}.` : "Welcome."));
+    location.assign(result.redirect);
+  }
+
+  async function passkey() {
+    log.append(outputLine("Authenticating with passkey..."));
     try {
-      const result = await ceremony("get", button.dataset.options ?? "", button.dataset.verify ?? "", formFields(form));
-      log.append(outputLine(typeof result.name === "string" && result.name ? `Welcome, ${result.name}.` : "Welcome."));
-      location.assign(result.redirect);
+      welcome(await ceremony("get", passkeyButton.dataset.options ?? "", passkeyButton.dataset.verify ?? "", formFields(form)));
     } catch (err) {
       log.append(outputLine(sshMessage(err)));
-      form.hidden = false;
-      input?.focus();
+      setBusy(false);
     }
+  }
+
+  /** @param {string} user */
+  async function connect(user) {
+    if (form.hidden) return;
+    echo(user);
+    setBusy(true);
+    if (!user) return passkey();
+    try {
+      const { method } = await post(form.dataset.start ?? "", { user });
+      if (method === "password") return passwordStep(user);
+      return passkey();
+    } catch (err) {
+      log.append(outputLine(sshMessage(err)));
+      setBusy(false);
+    }
+  }
+
+  /** @param {string} user */
+  async function passwordStep(user) {
+    // Filled in with the password prompt (T20).
+    void user;
+    log.append(outputLine("Permission denied (password)."));
+    setBusy(false);
+  }
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    void connect(input?.value.trim() ?? "");
+  });
+  passkeyButton.addEventListener("click", () => {
+    void connect("");
   });
 }
 
@@ -159,14 +208,15 @@ if (typeof document !== "undefined") {
   const form = /** @type {HTMLFormElement | null} */ (document.querySelector("form[data-passkey-form]"));
   const log = document.querySelector("[data-ssh-log]");
   const status = document.querySelector("[data-passkey-status]");
-  for (const b of document.querySelectorAll("button[data-passkey]")) {
-    const button = /** @type {HTMLButtonElement} */ (b);
-    if (log && form) bindSsh(button, log, form);
-    else bindNotice(button, status, form);
+  const button = /** @type {HTMLButtonElement | null} */ (document.querySelector("button[data-passkey]"));
+  if (button && log && form) {
+    bindSsh(button, log, form);
+  } else if (button) {
+    bindNotice(button, status, form);
+    // Enter in a passkey form starts the ceremony instead of a plain submit.
+    form?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      button.click();
+    });
   }
-  // Enter in a passkey form starts the ceremony instead of a plain submit.
-  form?.addEventListener("submit", (e) => {
-    e.preventDefault();
-    /** @type {HTMLButtonElement | null} */ (document.querySelector("button[data-passkey]"))?.click();
-  });
 }
