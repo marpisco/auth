@@ -7,7 +7,7 @@ import { redirect } from "../../lib/http";
 import type { Ctx, Route } from "../../lib/router";
 import { adminPage, checkboxField } from "../../views/admin";
 import { formatTime, type NoticeMap } from "../../views/format";
-import { csrfField, errorPage, postButton } from "../../views/layout";
+import { actionButtons, csrfField, errorPage } from "../../views/layout";
 
 export { adminNav } from "../../views/admin";
 
@@ -33,17 +33,17 @@ async function list(c: Ctx): Promise<Response> {
   const users = await listUsers(c.env.DB);
   const rows = users.map((u) => {
     const act = (path: string, label: string, variant?: "danger" | "ghost") =>
-      postButton({ action: `/admin/users/${encodeURIComponent(u.id)}/${path}`, label, csrf: c.csrf, variant });
-    const actions =
-      (u.disabled ? act("enable", "enable") : u.id === me ? "" : act("disable", "disable", "danger")) +
-      (u.isAdmin ? (u.id === me ? "" : act("unadmin", "remove admin")) : act("admin", "make admin")) +
-      act("setup-link", "new setup link");
+      ({ action: `/admin/users/${encodeURIComponent(u.id)}/${path}`, label, variant });
+    const self = u.id === me;
+    const actions = actionButtons(c.csrf, [
+      ...(u.disabled ? [act("enable", "enable")] : self ? [] : [act("disable", "disable", "danger")]),
+      ...(u.isAdmin ? (self ? [] : [act("unadmin", "remove admin")]) : [act("admin", "make admin")]),
+      act("setup-link", "setup link"),
+    ]);
+    const role = [u.isAdmin ? "admin" : "user", u.disabled ? "disabled" : "active"].join(", ");
     return [
-      escapeHtml(u.email) + (u.id === me ? ` <span class="muted">(you)</span>` : ""),
-      escapeHtml(u.name),
-      u.isAdmin ? "yes" : "no",
-      u.disabled ? `<span class="muted">disabled</span>` : "active",
-      formatTime(u.createdAt),
+      `${escapeHtml(u.email)}${self ? " (you)" : ""}<br><span class="muted">${escapeHtml(u.name)} · since ${formatTime(u.createdAt).slice(0, 10)}</span>`,
+      u.disabled ? `<span class="muted">${role}</span>` : role,
       actions,
     ];
   });
@@ -54,7 +54,7 @@ async function list(c: Ctx): Promise<Response> {
     checkboxField({ label: "admin", name: "admin" }) +
     `<p>${button({ label: "create user and setup link", type: "submit", variant: "primary" })}</p></form>`;
   const body =
-    table({ columns: ["email", "name", "admin", "status", "created", ""], rows, empty: "no users" }) +
+    table({ columns: ["user", "role", ""], rows, empty: "no users" }) +
     terminalWindow({ title: "new user", html: create });
   return adminPage(c, { title: "users", section: "users", body, notices: NOTICES });
 }

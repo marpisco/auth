@@ -29,6 +29,14 @@ export function postButton(opts: { action: string; label: string; csrf: string; 
   return `<form method="post" action="${escapeHtml(opts.action)}">${csrfField(opts.csrf)}${extra}${button({ label: opts.label, type: "submit", variant: opts.variant })}</form>`;
 }
 
+/** Several POST actions in one line: one form, one submit button per action (formaction). */
+export function actionButtons(csrf: string, actions: { action: string; label: string; variant?: "primary" | "danger" | "ghost" }[]): string {
+  const buttons = actions
+    .map((a) => `<button class="d-btn${a.variant ? ` d-btn--${a.variant}` : ""}" type="submit" formaction="${escapeHtml(a.action)}">${escapeHtml(a.label)}</button>`)
+    .join(" ");
+  return `<form method="post" action="${escapeHtml(actions[0]?.action ?? "")}">${csrfField(csrf)}${buttons}</form>`;
+}
+
 function nav(user: User, csrf: string): string {
   const admin = user.isAdmin ? ` <a href="/admin/users">admin</a>` : "";
   return `<nav aria-label="main"><form method="post" action="/signout">${csrfField(csrf)}<a href="/account">account</a>${admin} ${button({ label: "sign out", type: "submit", variant: "ghost" })}</form></nav>`;

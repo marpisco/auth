@@ -124,3 +124,8 @@ it("admin POST without CSRF → 403", async () => {
   expect((await b.postForm("/admin/groups", { name: "x" }, { csrf: false })).status).toBe(403);
   expect(await getGroupByName(env.DB, "x")).toBeNull();
 });
+it("user actions sit in one form per row, one button per action", async () => {
+  const { b } = await admin(); const u = await seedUser();
+  const body = await (await b.get("/admin/users")).text();
+  for (const a of ["disable", "admin", "setup-link"]) expect(body).toContain(`formaction="/admin/users/${u.id}/${a}"`);
+});
