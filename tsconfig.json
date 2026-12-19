@@ -1,10 +1,15 @@
 {
   "compilerOptions": {
     "target": "es2024",
-    "lib": ["es2024"],
+    "lib": [
+      "es2024"
+    ],
     "module": "es2022",
     "moduleResolution": "bundler",
-    "types": ["./worker-configuration.d.ts", "@cloudflare/vitest-plugin/types"],
+    "types": [
+      "./worker-configuration.d.ts",
+      "@cloudflare/vitest-plugin/types"
+    ],
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
@@ -15,5 +20,13 @@
     "verbatimModuleSyntax": false,
     "resolveJsonModule": true
   },
-  "include": ["src", "test", "scripts", "vitest.config.ts", "worker-configuration.d.ts", "public/js"]
+  "include": [
+    "src",
+    "test",
+    "scripts/lib/sql.ts",
+    "scripts/lib/keygen.ts",
+    "vitest.config.ts",
+    "worker-configuration.d.ts",
+    "public/js"
+  ]
 }

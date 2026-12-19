@@ -7,12 +7,13 @@
     "build": "bun run design:copy",
     "dev": "wrangler dev",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p scripts",
     "types": "wrangler types --strict-vars=false",
     "deploy": "wrangler d1 migrations apply auth --remote && wrangler deploy"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.13.0",
+    "@types/bun": "^1.5.0",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2",
     "wrangler": "^4"
