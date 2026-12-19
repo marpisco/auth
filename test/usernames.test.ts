@@ -45,15 +45,26 @@ it("migration backfill: local parts, collisions suffixed, invalid characters rep
   const backfill = (migration as string).split("-- backfill:start")[1].split("-- backfill:end")[0];
   await env.DB.prepare("DROP TRIGGER users_username_insert").run();
   try {
-    for (const [id, email, at] of [["usr_1", "Marco@a.test", 1], ["usr_2", "marco@b.test", 2], ["usr_3", "a+b@c.test", 3]] as const)
+    const rows = [
+      ["usr_1", "Marco@a.test", 1], ["usr_2", "marco@b.test", 2], ["usr_3", "a+b@c.test", 3],
+      ["usr_4", "john+doe@d.test", 4], ["usr_5", "john-doe@e.test", 5], ["usr_6", "john-doe-2@f.test", 6], ["usr_7", "josé~x@g.test", 7],
+    ] as const;
+    for (const [id, email, at] of rows)
       await env.DB.prepare("INSERT INTO users (id, email, name, created_at) VALUES (?, ?, 'x', ?)").bind(id, email.toLowerCase(), at).run();
     await env.DB.prepare(backfill).run();
   } finally {
     const create = (migration as string).match(/CREATE TRIGGER users_username_insert[\s\S]*?END;/)![0];
     await env.DB.prepare(create).run();
   }
-  const rows = (await env.DB.prepare("SELECT id, username FROM users ORDER BY id").all<{ id: string; username: string }>()).results;
-  expect(rows).toEqual([{ id: "usr_1", username: "marco" }, { id: "usr_2", username: "marco-2" }, { id: "usr_3", username: "a-b" }]);
+  const result = (await env.DB.prepare("SELECT id, username FROM users ORDER BY id").all<{ id: string; username: string }>()).results;
+  const rows = result;
+  expect(rows).toEqual([
+    { id: "usr_1", username: "marco" }, { id: "usr_2", username: "marco-2" }, { id: "usr_3", username: "a-b" },
+    // john+doe and john-doe both become "john-doe"; "john-doe-2" is someone else's name, so the second gets -3.
+    { id: "usr_4", username: "john-doe" }, { id: "usr_5", username: "john-doe-3" }, { id: "usr_6", username: "john-doe-2" },
+    { id: "usr_7", username: "jos--x" },
+  ]);
+  for (const r of rows) expect(r.username).toMatch(/^[a-z0-9._-]{1,32}$/);
 });
 it("admin sets a username at create and edits it on the user page", async () => {
   const b = new TestBrowser(); await signIn(b, await seedUser({ admin: true }));
