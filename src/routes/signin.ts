@@ -3,9 +3,9 @@ import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { isoBase64URL } from "@simplewebauthn/server/helpers";
 import { COOKIES } from "../config";
 import { challengeCookie, createChallenge, takeChallenge } from "../db/challenges";
-import { getPasskeyByCredentialId, listPasskeys, recordPasskeyUse } from "../db/passkeys";
+import { getPasskeyByCredentialId, recordPasskeyUse } from "../db/passkeys";
 import { createSession, sessionCookie } from "../db/sessions";
-import { getUser, getUserByEmail } from "../db/users";
+import { getUser } from "../db/users";
 import { readJson, str } from "../lib/body";
 import { clearCookie, parseCookies } from "../lib/cookies";
 import { html, json, redirect, safeReturnTo } from "../lib/http";
@@ -45,12 +45,10 @@ async function page(c: Ctx): Promise<Response> {
   return html(layout({ title: "sign in", body, path: "/signin", csrf: c.csrf, scripts: [PASSKEY_SCRIPT] }));
 }
 
+// Every passkey is discoverable (residentKey required), so the browser finds it without a list. The email field
+// is only an autofill hint: answering differently for known emails would reveal accounts and credential ids.
 async function options(c: Ctx): Promise<Response> {
-  const body = await readJson(c.request);
-  const email = str(body?.email)?.trim();
-  const user = email ? await getUserByEmail(c.env.DB, email) : null;
-  const allow = user && !user.disabled ? await listPasskeys(c.env.DB, user.id) : [];
-  const opts = await authenticationOptions(c.env, allow);
+  const opts = await authenticationOptions(c.env);
   const id = await createChallenge(c.env.DB, { challenge: opts.challenge, purpose: "signin" });
   return json(opts, { headers: { "Set-Cookie": challengeCookie(id) } });
 }

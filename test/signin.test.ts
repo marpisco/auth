@@ -37,10 +37,13 @@ it("unknown email gives the same options shape as no email", async () => {
   const none = await (await b.postJson("/signin/options", {})).json<PublicKeyCredentialRequestOptionsJSON>();
   expect(Object.keys(none).sort()).toEqual(Object.keys(o).sort());
 });
-it("email fallback is case-insensitive and lists that user's passkeys", async () => {
-  const u = await seedUser({ email: "marco@x.test" }); const a = await enroll(new TestBrowser(), u);
-  const o = await (await new TestBrowser().postJson("/signin/options", { email: " MARCO@x.test " })).json<PublicKeyCredentialRequestOptionsJSON>();
-  expect(o.allowCredentials!.map((c) => c.id)).toEqual([a.credentialId]);
+it("known and unknown emails get the same answer: no allowCredentials (no enumeration, no credential ids)", async () => {
+  const u = await seedUser({ email: "marco@x.test" }); await enroll(new TestBrowser(), u);
+  const known = await (await new TestBrowser().postJson("/signin/options", { email: " MARCO@x.test " })).json<PublicKeyCredentialRequestOptionsJSON>();
+  const unknown = await (await new TestBrowser().postJson("/signin/options", { email: "nobody@x.test" })).json<PublicKeyCredentialRequestOptionsJSON>();
+  expect(known.allowCredentials ?? []).toEqual([]);
+  expect(Object.keys(known).sort()).toEqual(Object.keys(unknown).sort());
+  expect({ ...known, challenge: "" }).toEqual({ ...unknown, challenge: "" });
 });
 it("disabled user's email gives an empty list", async () => {
   const u = await seedUser({ email: "d@x.test" }); await enroll(new TestBrowser(), u);

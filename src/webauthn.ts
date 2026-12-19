@@ -60,12 +60,9 @@ export async function verifyRegistration(
   }
 }
 
-export function authenticationOptions(env: Env, allow: Passkey[]): Promise<PublicKeyCredentialRequestOptionsJSON> {
-  return generateAuthenticationOptions({
-    rpID: env.RP_ID,
-    userVerification: "required",
-    allowCredentials: allow.map((p) => ({ id: p.credentialId, transports: p.transports })),
-  });
+/** Discoverable sign-in: no allowCredentials, so the answer reveals nothing about accounts. */
+export function authenticationOptions(env: Env): Promise<PublicKeyCredentialRequestOptionsJSON> {
+  return generateAuthenticationOptions({ rpID: env.RP_ID, userVerification: "required", allowCredentials: [] });
 }
 
 export async function verifyAuthentication(
