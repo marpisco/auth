@@ -5,6 +5,7 @@ import type { Ctx, Route } from "../../lib/router";
 import { adminPage } from "../../views/admin";
 import { formatTime, type NoticeMap } from "../../views/format";
 import { postButton } from "../../views/layout";
+import { userAgentDetails } from "../../views/userAgent";
 
 const NOTICES: NoticeMap = { revoked: { kind: "success", text: "session revoked." } };
 
@@ -14,7 +15,7 @@ async function list(c: Ctx): Promise<Response> {
     escapeHtml(s.user.email) + (s.id === c.session!.id ? ` <span class="muted">(this session)</span>` : ""),
     formatTime(s.createdAt),
     formatTime(s.lastSeenAt),
-    escapeHtml(s.userAgent),
+    userAgentDetails(s.userAgent),
     postButton({ action: `/admin/sessions/${encodeURIComponent(s.id)}/revoke`, label: "revoke", csrf: c.csrf, variant: "danger" }),
   ]);
   const body = table({ columns: ["user", "created", "last seen", "user agent", ""], rows, empty: "no sessions" });

@@ -62,7 +62,7 @@ function passwordSection(c: Ctx): string {
     `<form method="post" action="/account/password">${csrfField(c.csrf)}${current}` +
     field({ label: "new password", name: "password", type: "password", required: true, autocomplete: "new-password", hint: "12 to 128 characters" }) +
     field({ label: "new password again", name: "confirm", type: "password", required: true, autocomplete: "new-password" }) +
-    `<p>${button({ label: user.hasPassword ? "change password" : "set password", type: "submit", variant: "primary" })}</p></form>`;
+    `${button({ label: user.hasPassword ? "change password" : "set password", type: "submit", variant: "primary" })}</form>`;
   return section({ command: "passwd", html: form });
 }
 

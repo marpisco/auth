@@ -26,7 +26,7 @@ async function list(c: Ctx): Promise<Response> {
     `<p>keys act as you on /api/v1 and /mcp, while you are an admin. send them as <code>Authorization: Bearer ak_…</code>.</p>` +
     `<form method="post" action="/admin/api-keys">${csrfField(c.csrf)}` +
     field({ label: "label", name: "label", required: true, autocomplete: "off", hint: "what uses it, e.g. claude code on laptop" }) +
-    `<p>${button({ label: "create key", type: "submit", variant: "primary" })}</p></form>`;
+    `${button({ label: "create key", type: "submit", variant: "primary" })}</form>`;
   const body = table({ columns: ["key", "created", "last used", ""], rows, empty: "no api keys" }) + section({ command: "api-key add", html: create });
   return adminPage(c, { title: "api keys", section: "api keys", body, notices: NOTICES, wide: true });
 }

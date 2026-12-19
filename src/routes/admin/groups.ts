@@ -32,7 +32,7 @@ async function list(c: Ctx): Promise<Response> {
     `<form method="post" action="/admin/groups">${csrfField(c.csrf)}` +
     field({ label: "name", name: "name", required: true, hint: "a-z, 0-9 and -, up to 32 characters; apps see it in the groups claim", autocomplete: "off" }) +
     field({ label: "description", name: "description", autocomplete: "off" }) +
-    `<p>${button({ label: "create group", type: "submit", variant: "primary" })}</p></form>`;
+    `${button({ label: "create group", type: "submit", variant: "primary" })}</form>`;
   const body = table({ columns: ["name", "description", "members"], rows, empty: "no groups" }) + section({ command: "group add", html: create });
   return adminPage(c, { title: "groups", section: "groups", body, notices: NOTICES, wide: true });
 }
@@ -64,7 +64,7 @@ async function detail(c: Ctx): Promise<Response> {
   const add = candidates.length
     ? `<form method="post" action="${base}/members">${csrfField(c.csrf)}` +
       selectField({ label: "user", name: "user_id", options: candidates.map((u) => ({ value: u.id, label: `${u.email} (${u.name})` })) }) +
-      `<p>${button({ label: "add member", type: "submit", variant: "primary" })}</p></form>`
+      `${button({ label: "add member", type: "submit", variant: "primary" })}</form>`
     : `<p class="muted">every user is already a member.</p>`;
   const body =
     (group.description ? `<p>${escapeHtml(group.description)}</p>` : "") +

@@ -122,6 +122,11 @@ form:has(input[name="everyone"]:checked) .auth-group-field {
     white-space: nowrap;
   }
 }
+/* an opened user agent wraps inside its cell instead of widening the row */
+.auth-wide .d-table .d-details {
+  white-space: normal;
+  max-width: 60ch;
+}
 .ssh .ssh-actions {
   margin-top: 16px;
 }

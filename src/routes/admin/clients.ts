@@ -74,7 +74,7 @@ async function clientForm(c: Ctx, action: string, client: Client | null): Promis
       ? `<p><img class="auth-logo" src="/apps/${encodeURIComponent(client.id)}/logo?v=${await logoVersion(client.logo)}" alt=""></p>` +
         checkboxField({ label: "remove logo", name: "remove_logo" })
       : "") +
-    `<p>${button({ label: client ? "save" : "create client", type: "submit", variant: "primary" })}</p></form>`
+    `${button({ label: client ? "save" : "create client", type: "submit", variant: "primary" })}</form>`
   );
 }
 

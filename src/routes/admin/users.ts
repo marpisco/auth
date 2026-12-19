@@ -60,7 +60,7 @@ async function list(c: Ctx): Promise<Response> {
     field({ label: "name", name: "name", required: true, autocomplete: "off" }) +
     field({ label: "username", name: "username", autocomplete: "off", hint: "optional; a-z, 0-9, ., _ and -. empty: the email's first part" }) +
     checkboxField({ label: "admin", name: "admin" }) +
-    `<p>${button({ label: "create user and setup link", type: "submit", variant: "primary" })}</p></form>`;
+    `${button({ label: "create user and setup link", type: "submit", variant: "primary" })}</form>`;
   const body =
     table({ columns: ["user", "role", ""], rows, empty: "no users" }) +
     section({ command: "user add", html: create });
@@ -97,7 +97,7 @@ async function detail(c: Ctx): Promise<Response> {
     `<form method="post" action="${base}">${csrfField(c.csrf)}` +
     field({ label: "username", name: "username", value: user.username, required: true, autocomplete: "off" }) +
     field({ label: "name", name: "name", value: user.name, required: true, autocomplete: "off" }) +
-    `<p>${button({ label: "save", type: "submit", variant: "primary" })}</p></form>`;
+    `${button({ label: "save", type: "submit", variant: "primary" })}</form>`;
   const act = (path: string, label: string, variant?: "danger" | "ghost") => ({ action: `${base}/${path}`, label, variant });
   const passwd =
     `<p><span class="muted">password</span> ${user.passwordAllowed ? (user.hasPassword ? "allowed, set" : "allowed, not set yet") : "not allowed (passkeys only)"}</p>` +

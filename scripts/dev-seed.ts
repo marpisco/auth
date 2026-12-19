@@ -48,6 +48,9 @@ await d1Execute(
     `INSERT INTO passkeys (id, user_id, credential_id, public_key, counter, transports, name, backed_up, created_at, last_used_at) VALUES (${s(newId("pk"))}, ${s(admin)}, ${s(randomToken(16))}, X'00', 0, '["internal"]', 'laptop', 1, ${now - 30 * day}, ${now - day})`,
     await session(admin, adminToken, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0 Safari/537.36"),
     await session(user, userToken, "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) Mobile/15E148 Safari/604.1"),
+    await session(user, randomToken(), "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.3650.66"),
+    await session(user, randomToken(), "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0"),
+    await session(admin, randomToken(), "curl/8.5.0"),
   ],
   "local",
 );
