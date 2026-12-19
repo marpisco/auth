@@ -1,9 +1,16 @@
+![auth banner](.github/banner.svg)
+
 # auth
 
 Passkey-only sign-in and a small OpenID Connect provider for Marco's apps, at
 [auth.marcopisco.com](https://auth.marcopisco.com). One Cloudflare Worker with D1: users, groups, passkeys, one-time
 setup links, sessions, admin pages and the OIDC endpoints. No passwords, no email, no sign-up: an admin creates a user
 and hands over a setup link that registers a passkey.
+
+[![CI](https://github.com/marpisco/auth/actions/workflows/ci.yml/badge.svg)](https://github.com/marpisco/auth/actions/workflows/ci.yml)
+[![License: GPL-3.0](https://img.shields.io/github/license/marpisco/auth)](LICENSE)
+[![Live](https://img.shields.io/badge/live-auth.marcopisco.com-7ee787)](https://auth.marcopisco.com)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/marpisco/auth)
 
 ## Local development
 
@@ -69,6 +76,17 @@ admin pages allow). Every write is recorded in the `audit_log` table (who, throu
   `https://claude.ai/api/mcp/auth_callback`, tick **mcp client**, and keep the secret. In Claude, add a custom connector
   with the URL `https://auth.marcopisco.com/mcp` and, under advanced settings, that client id and secret. Claude
   finds the sign-in through `/.well-known/oauth-protected-resource/mcp`; only admins can authorize it.
+
+
+## Deploy
+
+Pushing to `main` deploys production: Cloudflare Workers Builds is connected to this repository and reports each build on
+the commit. There is no deploy job in GitHub Actions. The **Deploy to Cloudflare** button above creates your own copy of the
+Worker; it works once the repository is public (it is private for now).
+
+## Security
+
+See [SECURITY.md](SECURITY.md). Private vulnerability reporting becomes available when the repository is public.
 
 ## Licence
 
