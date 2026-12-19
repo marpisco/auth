@@ -105,3 +105,7 @@ main.d-shell:has(.auth-wide) {
 .ssh .ssh-actions {
   margin-top: 16px;
 }
+/* ssh echoes nothing while a password is typed */
+.ssh-pass {
+  color: transparent;
+}

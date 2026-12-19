@@ -36,9 +36,13 @@ export class TestBrowser {
     });
   }
 
-  async postJson(path: string, body: unknown, opts: { csrf?: boolean; origin?: string | null } = {}): Promise<Response> {
+  async postJson(
+    path: string,
+    body: unknown,
+    opts: { csrf?: boolean; origin?: string | null; headers?: Record<string, string> } = {},
+  ): Promise<Response> {
     await this.ensureCsrf();
-    const headers: Record<string, string> = { "Content-Type": "application/json", ...this.originHeader(opts.origin) };
+    const headers: Record<string, string> = { "Content-Type": "application/json", ...this.originHeader(opts.origin), ...opts.headers };
     if (opts.csrf !== false) headers["X-CSRF-Token"] = this.jar.get("__Host-csrf")!;
     return this.send(path, { method: "POST", headers, body: JSON.stringify(body) });
   }

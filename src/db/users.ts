@@ -9,6 +9,10 @@ export interface User {
   name: string;
   isAdmin: boolean;
   disabled: boolean;
+  /** An admin allowed this user a password (passkeys stay the default). */
+  passwordAllowed: boolean;
+  /** A password hash is stored; the hash itself never leaves getPasswordHash. */
+  hasPassword: boolean;
   createdAt: number;
 }
 
@@ -71,6 +75,8 @@ interface UserRow {
   name: string;
   is_admin: number;
   disabled: number;
+  password_allowed: number;
+  has_password: number;
   created_at: number;
 }
 
@@ -82,11 +88,15 @@ export function toUser(r: UserRow): User {
     name: r.name,
     isAdmin: r.is_admin === 1,
     disabled: r.disabled === 1,
+    passwordAllowed: r.password_allowed === 1,
+    hasPassword: r.has_password === 1,
     createdAt: r.created_at,
   };
 }
 
-export const USER_COLUMNS = "users.id, users.email, users.username, users.name, users.is_admin, users.disabled, users.created_at";
+export const USER_COLUMNS =
+  "users.id, users.email, users.username, users.name, users.is_admin, users.disabled, users.password_allowed, " +
+  "(users.password_hash IS NOT NULL) AS has_password, users.created_at";
 
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
@@ -103,6 +113,8 @@ export async function createUser(
     name: input.name.trim(),
     isAdmin: input.isAdmin ?? false,
     disabled: false,
+    passwordAllowed: false,
+    hasPassword: false,
     createdAt: nowS(),
   };
   try {
@@ -170,4 +182,24 @@ export async function groupNamesForUser(db: D1Database, userId: string): Promise
     .bind(userId)
     .all<{ name: string }>();
   return results.map((r) => r.name);
+}
+
+export async function getPasswordHash(db: D1Database, id: string): Promise<string | null> {
+  return db.prepare("SELECT password_hash FROM users WHERE id = ?").bind(id).first<string | null>("password_hash");
+}
+
+export async function setPassword(db: D1Database, id: string, phc: string): Promise<void> {
+  await db.prepare("UPDATE users SET password_hash = ? WHERE id = ? AND password_allowed = 1").bind(phc, id).run();
+}
+
+export async function clearPassword(db: D1Database, id: string): Promise<void> {
+  await db.prepare("UPDATE users SET password_hash = NULL WHERE id = ?").bind(id).run();
+}
+
+/** Turning it off also clears the hash, so a later re-allow starts without a password. */
+export async function setPasswordAllowed(db: D1Database, id: string, allowed: boolean): Promise<void> {
+  await db
+    .prepare(allowed ? "UPDATE users SET password_allowed = 1 WHERE id = ?" : "UPDATE users SET password_allowed = 0, password_hash = NULL WHERE id = ?")
+    .bind(id)
+    .run();
 }

@@ -164,5 +164,8 @@ it("sign-in page has a use passkey button under the prompt", async () => {
   const body = await (await new TestBrowser().get("/signin")).text();
   expect(body).toMatch(/<button class="d-btn d-btn--primary" type="button" data-passkey="get" data-options="\/signin\/options" data-verify="\/signin\/verify">use passkey<\/button>/);
   expect(body).toContain('data-start="/signin/start"');
+  // The ssh password line, hidden until /signin/start answers "password".
+  expect(body).toMatch(/<form class="ssh-line" data-ssh-password="\/signin\/password" hidden>/);
+  expect(body).toMatch(/<input [^>]*class="ssh-user ssh-pass" type="password" name="password" autocomplete="current-password"/);
   expect(body.indexOf("use passkey")).toBeGreaterThan(body.indexOf("@marcopisco.com"));
 });

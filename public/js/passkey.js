@@ -19,7 +19,13 @@ const SSH_MESSAGES = {
 };
 const SSH_GENERIC = "Connection closed by marcopisco.com.";
 
-class ServerError extends Error {}
+class ServerError extends Error {
+  /** @param {string} message @param {number} status */
+  constructor(message, status = 0) {
+    super(message);
+    this.status = status;
+  }
+}
 class UnsupportedError extends Error {
   name = "NotSupportedError";
 }
@@ -39,6 +45,8 @@ export function errorMessage(err) {
 
 /** Output line for the ssh-style sign-in page. @param {unknown} err */
 export function sshMessage(err) {
+  if (err instanceof ServerError && err.status === 401) return "Permission denied (password).";
+  if (err instanceof ServerError && err.status === 429) return "Too many attempts. Wait a minute and try again.";
   const name = errorName(err);
   return name && name in SSH_MESSAGES ? SSH_MESSAGES[/** @type {keyof typeof SSH_MESSAGES} */ (name)] : SSH_GENERIC;
 }
@@ -56,7 +64,7 @@ async function post(url, body) {
     credentials: "same-origin",
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ServerError(typeof data.error === "string" ? data.error : GENERIC);
+  if (!res.ok) throw new ServerError(typeof data.error === "string" ? data.error : GENERIC, res.status);
   return data;
 }
 
@@ -187,13 +195,41 @@ function bindSsh(passkeyButton, log, form) {
     }
   }
 
-  /** @param {string} user */
-  async function passwordStep(user) {
-    // Filled in with the password prompt (T20).
-    void user;
-    log.append(outputLine("Permission denied (password)."));
-    setBusy(false);
+  const passwordForm = /** @type {HTMLFormElement | null} */ (document.querySelector("form[data-ssh-password]"));
+  const passwordInput = /** @type {HTMLInputElement | null} */ (passwordForm?.querySelector(".ssh-pass") ?? null);
+  const passwordLabel = passwordForm?.querySelector(".ssh-pass-label");
+  /** @type {string} */
+  let passwordUser = "";
+
+  /** Shows ssh's "<user>@marcopisco.com's password:" line. Nothing typed is echoed. @param {string} user */
+  function passwordStep(user) {
+    if (!passwordForm || !passwordInput || !passwordLabel) {
+      log.append(outputLine(SSH_GENERIC));
+      setBusy(false);
+      return;
+    }
+    passwordUser = user;
+    passwordLabel.textContent = `${user}@marcopisco.com's password:`;
+    passwordInput.value = "";
+    passwordForm.hidden = false;
+    passwordInput.focus();
   }
+
+  passwordForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!passwordInput || !passwordLabel) return;
+    const password = passwordInput.value;
+    passwordInput.value = "";
+    passwordForm.hidden = true;
+    log.append(outputLine(passwordLabel.textContent ?? ""));
+    try {
+      const fields = formFields(form);
+      welcome(await post(passwordForm.dataset.sshPassword ?? "", { user: passwordUser, password, returnTo: fields.returnTo ?? "" }));
+    } catch (err) {
+      log.append(outputLine(sshMessage(err)));
+      setBusy(false);
+    }
+  });
 
   form.addEventListener("submit", (e) => {
     e.preventDefault();

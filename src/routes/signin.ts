@@ -5,7 +5,8 @@ import { COOKIES } from "../config";
 import { challengeCookie, createChallenge, takeChallenge } from "../db/challenges";
 import { getPasskeyByCredentialId, recordPasskeyUse } from "../db/passkeys";
 import { createSession, deleteSession, sessionCookie } from "../db/sessions";
-import { getUser, getUserByLogin } from "../db/users";
+import { getPasswordHash, getUser, getUserByLogin } from "../db/users";
+import { DUMMY_PHC, passwordHasher } from "../lib/password";
 import { readJson, str } from "../lib/body";
 import { clearCookie, parseCookies } from "../lib/cookies";
 import { html, json, redirect, safeReturnTo } from "../lib/http";
@@ -46,6 +47,8 @@ async function page(c: Ctx): Promise<Response> {
     `<h1 class="sr-only">sign in</h1><div class="ssh">` +
     `<div data-ssh-log aria-live="polite"></div>` +
     `<form class="ssh-line" data-passkey-form data-start="/signin/start">${prompt}<input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}"></form>` +
+    `<form class="ssh-line" data-ssh-password="/signin/password" hidden><p><label class="ssh-pass-label" for="ssh-pass"></label> ` +
+    `<input id="ssh-pass" class="ssh-user ssh-pass" type="password" name="password" autocomplete="current-password" size="1"><span class="ssh-cursor" aria-hidden="true"></span></p></form>` +
     `<p class="ssh-actions"><button class="d-btn d-btn--primary" type="button" data-passkey="get" data-options="/signin/options" data-verify="/signin/verify">use passkey</button></p>` +
     `<p class="ssh-comment"># no passkey yet? ask Marco for a setup link.</p>` +
     `<noscript><p class="ssh-comment"># this page needs JavaScript for passkeys.</p></noscript></div>`;
@@ -61,7 +64,45 @@ async function start(c: Ctx): Promise<Response> {
   const login = str(body?.user)?.trim() ?? "";
   if (!login) return json({ method: "passkey" });
   const user = await getUserByLogin(c.env.DB, login);
-  return json({ method: user && !user.disabled ? "passkey" : "password" });
+  if (!user || user.disabled) return json({ method: "password" });
+  return json({ method: user.passwordAllowed && user.hasPassword ? "password" : "passkey" });
+}
+
+const DENIED = { error: "permission denied" };
+
+/**
+ * Password sign-in for users an admin allowed one. Rate-limited per IP and per account name before any hash work;
+ * unknown, disabled and not-allowed users get the same answer after checking a dummy hash, so they take as long.
+ */
+async function passwordSignin(c: Ctx): Promise<Response> {
+  const db = c.env.DB;
+  const body = await readJson(c.request);
+  const login = (str(body?.user) ?? "").trim().toLowerCase();
+  const password = str(body?.password) ?? "";
+  const ip = c.request.headers.get("CF-Connecting-IP") ?? "unknown";
+  const [byIp, byAccount] = await Promise.all([
+    c.env.SIGNIN_IP_LIMITER.limit({ key: ip }),
+    c.env.SIGNIN_ACCOUNT_LIMITER.limit({ key: login || "-" }),
+  ]);
+  if (!byIp.success || !byAccount.success) {
+    console.log(JSON.stringify({ event: "password_signin_limited" }));
+    return json({ error: "too many attempts" }, { status: 429, headers: { "Retry-After": "60" } });
+  }
+  if (!login || !password || password.length > 128) return json(DENIED, { status: 401 });
+
+  const user = await getUserByLogin(db, login);
+  const usable = user && !user.disabled && user.passwordAllowed;
+  const phc = usable ? await getPasswordHash(db, user.id) : null;
+  const ok = (await passwordHasher.verify(password, phc ?? DUMMY_PHC)) && phc !== null;
+  if (!ok || !user) {
+    console.log(JSON.stringify({ event: "password_signin_failed" }));
+    return json(DENIED, { status: 401 });
+  }
+  if (c.session) await deleteSession(db, c.session.id);
+  const { token } = await createSession(db, user.id, c.request.headers.get("User-Agent") ?? "");
+  const res = json({ redirect: safeReturnTo(str(body?.returnTo) ?? null, c.env.ISSUER), name: user.name });
+  res.headers.append("Set-Cookie", sessionCookie(token));
+  return res;
 }
 
 // Every passkey is discoverable (residentKey required), so the browser finds it without a list. The email field
@@ -106,6 +147,7 @@ async function verify(c: Ctx): Promise<Response> {
 export const signinRoutes: Route[] = [
   { method: "GET", path: "/signin", handler: page },
   { method: "POST", path: "/signin/start", handler: start },
+  { method: "POST", path: "/signin/password", handler: passwordSignin },
   { method: "POST", path: "/signin/options", handler: options },
   { method: "POST", path: "/signin/verify", handler: verify },
 ];

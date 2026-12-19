@@ -2,7 +2,8 @@ import { button, escapeHtml, field, notice, table, section } from "@marpisco/des
 import { deleteSessionsForUser } from "../../db/sessions";
 import { createSetupLink, setupUrl } from "../../db/setupLinks";
 import {
-  createUser, DuplicateEmailError, DuplicateUsernameError, getUser, InvalidUsernameError, listUsers, setUserFlags, updateUser,
+  clearPassword, createUser, DuplicateEmailError, DuplicateUsernameError, getUser, InvalidUsernameError, listUsers, setPasswordAllowed,
+  setUserFlags, updateUser,
   type User,
 } from "../../db/users";
 import { readForm } from "../../lib/body";
@@ -97,7 +98,19 @@ async function detail(c: Ctx): Promise<Response> {
     field({ label: "username", name: "username", value: user.username, required: true, autocomplete: "off" }) +
     field({ label: "name", name: "name", value: user.name, required: true, autocomplete: "off" }) +
     `<p>${button({ label: "save", type: "submit", variant: "primary" })}</p></form>`;
-  const body = section({ command: `id ${user.username}`, html: info }) + section({ command: "usermod", html: edit });
+  const act = (path: string, label: string, variant?: "danger" | "ghost") => ({ action: `${base}/${path}`, label, variant });
+  const passwd =
+    `<p><span class="muted">password</span> ${user.passwordAllowed ? (user.hasPassword ? "allowed, set" : "allowed, not set yet") : "not allowed (passkeys only)"}</p>` +
+    actionButtons(
+      c.csrf,
+      user.passwordAllowed
+        ? [...(user.hasPassword ? [act("password-clear", "clear password")] : []), act("password-revoke", "revoke password", "danger")]
+        : [act("password-allow", "allow a password")],
+    );
+  const body =
+    section({ command: `id ${user.username}`, html: info }) +
+    section({ command: "usermod", html: edit }) +
+    section({ command: `passwd --status ${user.username}`, html: passwd });
   return adminPage(c, { title: `user ${user.username}`, section: "users", body, notices: NOTICES });
 }
 
@@ -116,6 +129,21 @@ async function update(c: Ctx): Promise<Response> {
     throw err;
   }
   return redirect(`${base}?notice=updated`);
+}
+
+function passwordAction(kind: "allow" | "revoke" | "clear"): Route["handler"] {
+  return async (c) => {
+    const user = await getUser(c.env.DB, c.params.id);
+    if (!user) return errorPage(c, 404, "not found", "that user doesn't exist.");
+    if (kind === "allow") await setPasswordAllowed(c.env.DB, user.id, true);
+    if (kind === "clear") await clearPassword(c.env.DB, user.id);
+    if (kind === "revoke") {
+      // Revoking clears the hash and ends the user's sessions (some may have started with the password).
+      await setPasswordAllowed(c.env.DB, user.id, false);
+      await deleteSessionsForUser(c.env.DB, user.id);
+    }
+    return redirect(`/admin/users/${encodeURIComponent(user.id)}?notice=updated`);
+  };
 }
 
 function flagAction(flag: "disable" | "enable" | "admin" | "unadmin"): Route["handler"] {
@@ -147,6 +175,9 @@ export const adminUserRoutes: Route[] = [
   { method: "GET", path: "/admin/users", auth: "admin", handler: list },
   { method: "POST", path: "/admin/users", auth: "admin", handler: create },
   { method: "GET", path: "/admin/users/:id", auth: "admin", handler: detail },
+  { method: "POST", path: "/admin/users/:id/password-allow", auth: "admin", handler: passwordAction("allow") },
+  { method: "POST", path: "/admin/users/:id/password-revoke", auth: "admin", handler: passwordAction("revoke") },
+  { method: "POST", path: "/admin/users/:id/password-clear", auth: "admin", handler: passwordAction("clear") },
   { method: "POST", path: "/admin/users/:id", auth: "admin", handler: update },
   { method: "POST", path: "/admin/users/:id/disable", auth: "admin", handler: flagAction("disable") },
   { method: "POST", path: "/admin/users/:id/enable", auth: "admin", handler: flagAction("enable") },

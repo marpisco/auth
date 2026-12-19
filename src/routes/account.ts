@@ -1,17 +1,18 @@
-import { escapeHtml, field, table, section } from "@marpisco/design";
+import { button, escapeHtml, field, table, section } from "@marpisco/design";
 import type { RegistrationResponseJSON } from "@simplewebauthn/server";
 import { COOKIES } from "../config";
 import { challengeCookie, createChallenge, takeChallenge } from "../db/challenges";
 import { deletePasskey, getPasskeyByCredentialId, insertPasskey, listPasskeys } from "../db/passkeys";
 import { deleteOtherSessions } from "../db/sessions";
-import { groupNamesForUser } from "../db/users";
-import { passkeyName, readJson } from "../lib/body";
+import { getPasswordHash, groupNamesForUser, setPassword } from "../db/users";
+import { passkeyName, readForm, readJson } from "../lib/body";
+import { passwordHasher } from "../lib/password";
 import { clearCookie, parseCookies } from "../lib/cookies";
 import { html, json, redirect } from "../lib/http";
 import type { Ctx, Route } from "../lib/router";
 import { nowS } from "../lib/time";
 import { formatTime, noticeFromQuery, type NoticeMap } from "../views/format";
-import { errorPage, layout, postButton } from "../views/layout";
+import { csrfField, errorPage, layout, postButton } from "../views/layout";
 import { PASSKEY_SCRIPT, passkeyButton } from "../views/passkey";
 import { registrationOptions, verifyRegistration } from "../webauthn";
 
@@ -19,7 +20,48 @@ const NOTICES: NoticeMap = {
   added: { kind: "success", text: "passkey added." },
   removed: { kind: "success", text: "passkey removed. other devices were signed out." },
   "last-passkey": { kind: "error", text: "you can't remove your only passkey. add another one first." },
+  "password-set": { kind: "success", text: "password saved." },
+  "password-short": { kind: "error", text: "use 12 to 128 characters." },
+  "password-mismatch": { kind: "error", text: "the two passwords don't match." },
+  "password-wrong": { kind: "error", text: "the current password is wrong." },
+  "password-limited": { kind: "error", text: "too many attempts. wait a minute and try again." },
 };
+
+const MIN_PASSWORD = 12;
+const MAX_PASSWORD = 128;
+
+/** Shown only when an admin allowed this user a password. */
+function passwordSection(c: Ctx): string {
+  const user = c.session!.user;
+  if (!user.passwordAllowed) return "";
+  const current = user.hasPassword
+    ? field({ label: "current password", name: "current", type: "password", required: true, autocomplete: "current-password" })
+    : "";
+  const form =
+    `<p>${user.hasPassword ? "a password is set. passkeys keep working too." : "no password yet. passkeys keep working too."}</p>` +
+    `<form method="post" action="/account/password">${csrfField(c.csrf)}${current}` +
+    field({ label: "new password", name: "password", type: "password", required: true, autocomplete: "new-password", hint: "12 to 128 characters" }) +
+    field({ label: "new password again", name: "confirm", type: "password", required: true, autocomplete: "new-password" }) +
+    `<p>${button({ label: user.hasPassword ? "change password" : "set password", type: "submit", variant: "primary" })}</p></form>`;
+  return section({ command: "passwd", html: form });
+}
+
+async function changePassword(c: Ctx): Promise<Response> {
+  const user = c.session!.user;
+  if (!user.passwordAllowed) return errorPage(c, 403, "no access", "an admin hasn't allowed a password for this account.");
+  const form = await readForm(c.request);
+  const password = form.get("password") ?? "";
+  if (password.length < MIN_PASSWORD || password.length > MAX_PASSWORD) return redirect("/account?notice=password-short");
+  if (password !== (form.get("confirm") ?? "")) return redirect("/account?notice=password-mismatch");
+  if (user.hasPassword) {
+    if (!(await c.env.SIGNIN_ACCOUNT_LIMITER.limit({ key: user.username })).success) return redirect("/account?notice=password-limited");
+    const phc = await getPasswordHash(c.env.DB, user.id);
+    const current = (form.get("current") ?? "").slice(0, MAX_PASSWORD);
+    if (!phc || !current || !(await passwordHasher.verify(current, phc))) return redirect("/account?notice=password-wrong");
+  }
+  await setPassword(c.env.DB, user.id, await passwordHasher.hash(password));
+  return redirect("/account?notice=password-set");
+}
 
 function fail(): Response {
   const res = json({ error: "adding the passkey failed. try again." }, { status: 400 });
@@ -49,7 +91,8 @@ async function page(c: Ctx): Promise<Response> {
     `<h1>account</h1>${noticeFromQuery(c, NOTICES)}` +
     section({ command: "whoami", html: profile }) +
     section({ command: "ls passkeys", html: passkeyTable }) +
-    section({ command: "passkey add", html: add });
+    section({ command: "passkey add", html: add }) +
+    passwordSection(c);
   return html(layout({ title: "account", body, user, path: "/account", csrf: c.csrf, scripts: [PASSKEY_SCRIPT] }));
 }
 
@@ -90,4 +133,5 @@ export const accountRoutes: Route[] = [
   { method: "POST", path: "/account/passkeys/options", auth: "user", handler: addOptions },
   { method: "POST", path: "/account/passkeys/verify", auth: "user", handler: addVerify },
   { method: "POST", path: "/account/passkeys/:id/delete", auth: "user", handler: remove },
+  { method: "POST", path: "/account/password", auth: "user", handler: changePassword },
 ];
