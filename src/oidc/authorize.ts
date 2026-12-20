@@ -7,6 +7,7 @@ import { canUseApp, MCP_SCOPE } from "./access";
 import { html, redirect } from "../lib/http";
 import { nowS } from "../lib/time";
 import type { Ctx, Route } from "../lib/router";
+import { recentlyVerified } from "../lib/guard";
 import { errorPage, layout } from "../views/layout";
 import { isValidChallenge } from "./pkce";
 
@@ -105,7 +106,10 @@ async function authorize(c: Ctx): Promise<Response> {
   if (!session) return check.promptNone ? fail("login_required") : toSignin(c, check, false);
   // max_age=0 always asks again, like prompt=login (a session is never 0 seconds old by the time it's used).
   const tooOld = check.maxAge !== null && (check.maxAge === 0 || nowS() - session.createdAt > check.maxAge);
-  if (check.promptLogin || tooOld) return check.promptNone ? fail("login_required") : toSignin(c, check, true);
+  // An MCP grant reaches the admin tools (setup links among them), so it needs a recent check like the admin pages do:
+  // a stale (possibly stolen) session signs in again first. The new session is fresh, so the second pass goes through.
+  const staleForMcp = check.client.mcp && !recentlyVerified(session);
+  if (check.promptLogin || tooOld || staleForMcp) return check.promptNone ? fail("login_required") : toSignin(c, check, true);
   const user = session.user;
   if (!(await canUseApp(c.env.DB, user, check.client))) {
     if (check.promptNone) return fail("access_denied");

@@ -7,6 +7,7 @@ import { readMultipart } from "../../lib/body";
 import { LOGO_MAX_BYTES, logoDataUrl, logoVersion } from "../../lib/logo";
 import { redirect } from "../../lib/http";
 import type { Ctx, Route } from "../../lib/router";
+import { adminReverifyRedirect, recentlyVerified } from "../../lib/guard";
 import { adminPage, checkboxField, selectField, textareaField } from "../../views/admin";
 import { type NoticeMap } from "../../views/format";
 import { csrfField, errorPage, postButton } from "../../views/layout";
@@ -104,7 +105,9 @@ async function list(c: Ctx): Promise<Response> {
   return adminPage(c, { title: "clients", section: "clients", body, notices: NOTICES, wide: true });
 }
 
+// A client secret (an MCP one most of all) leads to a permanent grant: create, update and re-secret need a recent check.
 async function create(c: Ctx): Promise<Response> {
+  if (!recentlyVerified(c.session!)) return adminReverifyRedirect();
   const form = await readMultipart(c.request);
   try {
     const { client, secret } = await createClient(c.env.DB, {
@@ -134,6 +137,7 @@ async function edit(c: Ctx): Promise<Response> {
 }
 
 async function update(c: Ctx): Promise<Response> {
+  if (!recentlyVerified(c.session!)) return adminReverifyRedirect();
   const client = await getClient(c.env.DB, c.params.id);
   if (!client) return errorPage(c, 404, "not found", "that client doesn't exist.");
   const base = `/admin/clients/${encodeURIComponent(client.id)}`;
@@ -149,6 +153,7 @@ async function update(c: Ctx): Promise<Response> {
 }
 
 async function rotate(c: Ctx): Promise<Response> {
+  if (!recentlyVerified(c.session!)) return adminReverifyRedirect();
   const client = await getClient(c.env.DB, c.params.id);
   if (!client) return errorPage(c, 404, "not found", "that client doesn't exist.");
   return secretPage(c, client, await rotateClientSecret(c.env.DB, client.id));
