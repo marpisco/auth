@@ -1,4 +1,4 @@
-import { REFRESH_TTL_S } from "../config";
+import { REFRESH_REUSE_GRACE_S, REFRESH_TTL_S } from "../config";
 import { hashToken, randomToken } from "../lib/tokens";
 
 export interface RefreshRow {
@@ -53,7 +53,9 @@ export function revokeRefreshTokensForSessionUserStatement(db: D1Database, sessi
 
 /**
  * Spends a refresh token for this client (single use). A token that was already spent is a sign of theft: its whole
- * family is revoked. Returns the spent row, or null.
+ * family is revoked, unless it was spent less than REFRESH_REUSE_GRACE_S ago (two parallel refreshes, or a retry after
+ * a lost response), which is refused without revoking, so the token the first request got keeps working. Returns the
+ * spent row, or null.
  */
 export async function useRefreshToken(db: D1Database, token: string, clientId: string, now: number): Promise<RefreshRow | null> {
   const hash = await hashToken(token);
@@ -65,6 +67,8 @@ export async function useRefreshToken(db: D1Database, token: string, clientId: s
     .first<RefreshRow>();
   if (row) return row;
   const spent = await db.prepare("SELECT family_id, used_at FROM refresh_tokens WHERE token_hash = ?").bind(hash).first<RefreshRow>();
-  if (spent?.used_at !== null && spent?.used_at !== undefined) await revokeRefreshFamily(db, spent.family_id, now);
+  if (spent?.used_at !== null && spent?.used_at !== undefined && now - spent.used_at >= REFRESH_REUSE_GRACE_S) {
+    await revokeRefreshFamily(db, spent.family_id, now);
+  }
   return null;
 }
