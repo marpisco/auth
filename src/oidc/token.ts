@@ -124,7 +124,7 @@ async function token(c: Ctx): Promise<Response> {
   const claims = userClaims(user, await groupNamesForUser(db, user.id), scope);
   // An ID token only for OpenID requests (MCP clients ask for plain OAuth "mcp" access).
   const idToken = scope.includes("openid")
-    ? await signJwt(c.env, { ...claims, iss: c.env.ISSUER, aud: client.id, sub: user.id, iat, exp, ...(row.nonce ? { nonce: row.nonce } : {}) }, "JWT")
+    ? await signJwt(c.env, { ...claims, iss: c.env.ISSUER, aud: client.id, sub: user.id, iat, exp, ...(row.auth_time !== null ? { auth_time: row.auth_time } : {}), ...(row.nonce ? { nonce: row.nonce } : {}) }, "JWT")
     : undefined;
   const accessToken = await accessTokenFor(c.env, client, user.id, row.scope, iat);
   // Refresh tokens only for MCP clients with the mcp scope; OIDC apps sign in again.

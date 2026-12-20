@@ -18,6 +18,7 @@ it("discovery matches C2 and is cacheable for an hour", async () => {
   expect(d.token_endpoint_auth_methods_supported).toEqual(["client_secret_basic", "client_secret_post"]);
   expect(d.id_token_signing_alg_values_supported).toEqual(["ES256"]);
   expect(d.scopes_supported).toEqual(["openid", "email", "profile", "groups"]);
+  expect(d.claims_supported).toContain("auth_time");
   expect(r.headers.getSetCookie()).toEqual([]);
 });
 it("JWKS has one public ES256 key and no private part", async () => {

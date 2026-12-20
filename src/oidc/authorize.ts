@@ -5,6 +5,7 @@ import { createAuthCode } from "../db/codes";
 import { getGroup } from "../db/groups";
 import { canUseApp, MCP_SCOPE } from "./access";
 import { html, redirect } from "../lib/http";
+import { nowS } from "../lib/time";
 import type { Ctx, Route } from "../lib/router";
 import { errorPage, layout } from "../views/layout";
 import { isValidChallenge } from "./pkce";
@@ -12,12 +13,28 @@ import { isValidChallenge } from "./pkce";
 export type AuthorizeCheck =
   | { kind: "page"; status: 400; message: string }
   | { kind: "redirect"; redirectUri: string; error: string; state?: string }
-  | { kind: "ok"; client: Client; redirectUri: string; scope: string[]; state: string; nonce: string; codeChallenge: string };
+  | {
+      kind: "ok";
+      client: Client;
+      redirectUri: string;
+      scope: string[];
+      state: string;
+      nonce: string;
+      codeChallenge: string;
+      /** prompt=none: never show UI, answer login_required / access_denied instead. */
+      promptNone: boolean;
+      /** prompt=login: sign in again even with a session. */
+      promptLogin: boolean;
+      /** max_age in seconds, or null when absent. */
+      maxAge: number | null;
+    };
 
 const page = (message: string): AuthorizeCheck => ({ kind: "page", status: 400, message });
 /** Cloudflare Access sends a ~870-char state. */
 const MAX_STATE_LENGTH = 2048;
 const MAX_NONCE_LENGTH = 512;
+/** max_age: a non-negative integer of seconds; 10 digits is over 300 years. */
+const MAX_AGE = /^\d{1,10}$/;
 
 /** Order matters: nothing redirects until the client and its redirect URI are known good. */
 export async function checkAuthorizeRequest(db: D1Database, q: URLSearchParams): Promise<AuthorizeCheck> {
@@ -45,7 +62,13 @@ export async function checkAuthorizeRequest(db: D1Database, q: URLSearchParams):
   const nonce = q.get("nonce") ?? "";
   const codeChallenge = q.get("code_challenge") ?? "";
   if (nonce.length > MAX_NONCE_LENGTH || q.get("code_challenge_method") !== "S256" || !isValidChallenge(codeChallenge)) return fail("invalid_request");
-  return { kind: "ok", client, redirectUri, scope, state, nonce, codeChallenge };
+  // OIDC Core 3.1.2.1: "none" with any other prompt value is an error. consent / select_account need no UI here.
+  const prompt = new Set((q.get("prompt") ?? "").split(" ").filter(Boolean));
+  if (prompt.has("none") && prompt.size > 1) return fail("invalid_request");
+  const maxAgeParam = q.get("max_age");
+  if (maxAgeParam !== null && !MAX_AGE.test(maxAgeParam)) return fail("invalid_request");
+  const maxAge = maxAgeParam === null ? null : Number(maxAgeParam);
+  return { kind: "ok", client, redirectUri, scope, state, nonce, codeChallenge, promptNone: prompt.has("none"), promptLogin: prompt.has("login"), maxAge };
 }
 
 function back(redirectUri: string, params: Record<string, string | undefined>): Response {
@@ -54,14 +77,38 @@ function back(redirectUri: string, params: Record<string, string | undefined>): 
   return redirect(url.toString(), 302);
 }
 
+/**
+ * Sign-in, coming back to this same request. prompt=login and max_age are dropped from return_to: the sign-in just
+ * happened, and keeping them would send the user round again (max_age=0 forever). auth_time in the ID token still
+ * tells the client when it was. `reauth` makes /signin show its prompt to a user who already has a session.
+ */
+function toSignin(c: Ctx, check: { promptLogin: boolean; maxAge: number | null }, reauth: boolean): Response {
+  let search = c.url.search;
+  if (check.promptLogin || check.maxAge !== null) {
+    const q = new URLSearchParams(search);
+    q.delete("max_age");
+    const prompt = (q.get("prompt") ?? "").split(" ").filter((p) => p && p !== "login");
+    if (prompt.length) q.set("prompt", prompt.join(" "));
+    else q.delete("prompt");
+    search = q.size ? `?${q}` : "";
+  }
+  return redirect(`/signin?return_to=${encodeURIComponent(c.url.pathname + search)}${reauth ? "&reauth=1" : ""}`, 302);
+}
+
 async function authorize(c: Ctx): Promise<Response> {
   const check = await checkAuthorizeRequest(c.env.DB, c.url.searchParams);
   if (check.kind === "page") return errorPage(c, check.status, "can't continue", check.message);
   if (check.kind === "redirect") return back(check.redirectUri, { error: check.error, state: check.state, iss: c.env.ISSUER });
 
-  if (!c.session) return redirect(`/signin?return_to=${encodeURIComponent(c.url.pathname + c.url.search)}`, 302);
-  const user = c.session.user;
+  const fail = (error: string) => back(check.redirectUri, { error, state: check.state, iss: c.env.ISSUER });
+  const session = c.session;
+  if (!session) return check.promptNone ? fail("login_required") : toSignin(c, check, false);
+  // max_age=0 always asks again, like prompt=login (a session is never 0 seconds old by the time it's used).
+  const tooOld = check.maxAge !== null && (check.maxAge === 0 || nowS() - session.createdAt > check.maxAge);
+  if (check.promptLogin || tooOld) return check.promptNone ? fail("login_required") : toSignin(c, check, true);
+  const user = session.user;
   if (!(await canUseApp(c.env.DB, user, check.client))) {
+    if (check.promptNone) return fail("access_denied");
     const group = await getGroup(c.env.DB, check.client.allowedGroupId);
     const message = check.client.mcp
       ? "<p>no access: this app is for admins only.</p>"
@@ -76,6 +123,8 @@ async function authorize(c: Ctx): Promise<Response> {
     scope: check.scope.join(" "),
     nonce: check.nonce,
     codeChallenge: check.codeChallenge,
+    // Sessions are only created by signing in, so the session's age is the authentication's age.
+    authTime: session.createdAt,
   });
   return back(check.redirectUri, { code, state: check.state, iss: c.env.ISSUER });
 }
