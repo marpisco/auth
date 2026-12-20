@@ -1,5 +1,5 @@
 import { escapeHtml, table } from "@marpisco/design";
-import { revokeRefreshTokensForSessionUserStatement } from "../../db/refreshTokens";
+import { endGrantsForSessionUserStatements } from "../../db/refreshTokens";
 import { deleteSessionStatement, listSessions } from "../../db/sessions";
 import { redirect } from "../../lib/http";
 import type { Ctx, Route } from "../../lib/router";
@@ -26,8 +26,8 @@ async function list(c: Ctx): Promise<Response> {
 
 async function revoke(c: Ctx): Promise<Response> {
   const db = c.env.DB;
-  // Revoking a session is a security action: the user's MCP refresh tokens end with it.
-  await db.batch([revokeRefreshTokensForSessionUserStatement(db, c.params.id, nowS()), deleteSessionStatement(db, c.params.id)]);
+  // Revoking a session is a security action: the user's MCP grants end with it.
+  await db.batch([...endGrantsForSessionUserStatements(db, c.params.id, nowS()), deleteSessionStatement(db, c.params.id)]);
   return redirect("/admin/sessions?notice=revoked");
 }
 
