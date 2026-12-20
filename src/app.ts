@@ -53,7 +53,13 @@ async function submittedCsrf(request: Request): Promise<string | null> {
   if (header) return header;
   const type = request.headers.get("Content-Type") ?? "";
   if (!type.startsWith("application/x-www-form-urlencoded") && !type.startsWith("multipart/form-data")) return null;
-  const value = (await request.clone().formData()).get("csrf");
+  let form: FormData;
+  try {
+    form = await request.clone().formData();
+  } catch {
+    return null; // a malformed body is a failed CSRF check (403), not a server error
+  }
+  const value = form.get("csrf");
   return typeof value === "string" ? value : null;
 }
 

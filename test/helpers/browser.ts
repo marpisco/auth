@@ -70,7 +70,7 @@ export class TestBrowser {
     if (!this.jar.has("__Host-csrf")) await this.get("/signin");
   }
 
-  private async send(path: string, init: { method: string; headers: Record<string, string>; body?: BodyInit }): Promise<Response> {
+  async send(path: string, init: { method: string; headers: Record<string, string>; body?: BodyInit }): Promise<Response> {
     const headers = new Headers(init.headers);
     if (!headers.has("CF-Connecting-IP")) headers.set("CF-Connecting-IP", this.ip);
     if (this.jar.size > 0) headers.set("Cookie", [...this.jar].map(([k, v]) => `${k}=${v}`).join("; "));
