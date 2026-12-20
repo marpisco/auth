@@ -2,7 +2,7 @@ import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { createApiKey, revokeApiKey } from "../src/db/apiKeys";
 import { createGroup, isMember } from "../src/db/groups";
-import { createSetupLink } from "../src/db/setupLinks";
+import { createSetupLink, setupLinkExists } from "../src/db/setupLinks";
 import { getUser, getUserByLogin } from "../src/db/users";
 import { hashToken } from "../src/lib/tokens";
 import { TestBrowser } from "./helpers/browser";
@@ -146,6 +146,14 @@ describe("/api/v1", () => {
     const { key } = await adminKey(); const u = await seedUser(); const b = new TestBrowser(); await signIn(b, u);
     expect((await api(key, "PATCH", `/users/${u.id}`, { disabled: true })).status).toBe(200);
     expect(await env.DB.prepare("SELECT count(*) AS n FROM sessions WHERE user_id = ?").bind(u.id).first("n")).toBe(0);
+  });
+  it("disabling a user deletes their open setup links", async () => {
+    const { key } = await adminKey(); const u = await seedUser(); const { token, link } = await createSetupLink(env.DB, u.id, "cli");
+    expect((await api(key, "PATCH", `/users/${u.id}`, { disabled: true })).status).toBe(200);
+    expect((await api(key, "PATCH", `/users/${u.id}`, { disabled: false })).status).toBe(200);
+    expect(await setupLinkExists(env.DB, link.id)).toBe(false);
+    expect((await new TestBrowser().get(`/setup/${token}`)).status).toBe(410);
+    expect((await auditRows()).map((r) => r.action)).toEqual(["user.update:disabled", "user.update:disabled"]);
   });
   it("groups and members", async () => {
     const { key } = await adminKey(); const u = await seedUser();

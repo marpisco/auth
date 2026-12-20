@@ -9,7 +9,7 @@ import {
   listGroups, listMembers, removeMemberStatement, type Group,
 } from "../db/groups";
 import { deleteSessionStatement, deleteSessionsForUser, listSessions, sessionExists } from "../db/sessions";
-import { createSetupLink, deleteSetupLinkStatement, listSetupLinks, setupLinkExists, setupUrl } from "../db/setupLinks";
+import { createSetupLink, deleteOpenSetupLinksForUser, deleteSetupLinkStatement, listSetupLinks, setupLinkExists, setupUrl } from "../db/setupLinks";
 import {
   createUser, DuplicateEmailError, DuplicateUsernameError, getUser, InvalidUsernameError, listUsers, setPasswordAllowed,
   setUserFlags, updateUser, type User,
@@ -146,7 +146,10 @@ export async function apiUpdateUser(ctx: ServiceContext, id: string, input: Inpu
     throw err;
   }
   if (admin !== undefined || disabled !== undefined) await setUserFlags(ctx.db, user.id, { isAdmin: admin, disabled });
-  if (disabled === true) await deleteSessionsForUser(ctx.db, user.id);
+  if (disabled === true) {
+    await deleteSessionsForUser(ctx.db, user.id);
+    await deleteOpenSetupLinksForUser(ctx.db, user.id);
+  }
   if (passwordAllowed !== undefined) {
     await setPasswordAllowed(ctx.db, user.id, passwordAllowed);
     if (!passwordAllowed) await deleteSessionsForUser(ctx.db, user.id);

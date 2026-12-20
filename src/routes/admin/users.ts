@@ -1,6 +1,6 @@
 import { button, escapeHtml, field, notice, table, section } from "@marpisco/design";
 import { deleteSessionsForUser } from "../../db/sessions";
-import { createSetupLink, setupUrl } from "../../db/setupLinks";
+import { createSetupLink, deleteOpenSetupLinksForUser, setupUrl } from "../../db/setupLinks";
 import {
   clearPassword, createUser, DuplicateEmailError, DuplicateUsernameError, getUser, InvalidUsernameError, listUsers, setPasswordAllowed,
   setUserFlags, updateUser,
@@ -160,6 +160,7 @@ function flagAction(flag: "disable" | "enable" | "admin" | "unadmin"): Route["ha
     if (flag === "disable") {
       await setUserFlags(c.env.DB, user.id, { disabled: true });
       await deleteSessionsForUser(c.env.DB, user.id);
+      await deleteOpenSetupLinksForUser(c.env.DB, user.id);
     } else if (flag === "enable") {
       await setUserFlags(c.env.DB, user.id, { disabled: false });
     } else {
