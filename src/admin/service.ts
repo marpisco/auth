@@ -127,6 +127,27 @@ export async function apiCreateUser(ctx: ServiceContext, input: Input) {
   return { user: userJson(user), setup_url: setupUrl(ctx.issuer, token) };
 }
 
+/**
+ * Disables or enables a user, for the admin page and the API (and so MCP). Both transitions clear the user's open
+ * setup links and sessions: on disable so they stop working, on enable so nothing created or left over while the user
+ * was disabled (a link, or a session racing the disable) comes back. Enable cleans up before it flips the flag, so if
+ * the cleanup fails the user stays disabled and every leftover stays inert.
+ */
+export async function setUserDisabled(db: D1Database, user: User, disabled: boolean): Promise<void> {
+  if (disabled) {
+    await setUserFlags(db, user.id, { disabled: true });
+    await clearUserLeftovers(db, user.id);
+  } else if (user.disabled) {
+    await clearUserLeftovers(db, user.id);
+    await setUserFlags(db, user.id, { disabled: false });
+  }
+}
+
+async function clearUserLeftovers(db: D1Database, userId: string): Promise<void> {
+  await deleteOpenSetupLinksForUser(db, userId);
+  await deleteSessionsForUser(db, userId);
+}
+
 export async function apiUpdateUser(ctx: ServiceContext, id: string, input: Input) {
   const user = (await getUser(ctx.db, id)) ?? notFound("user");
   const name = str(input, "name", { max: 100 });
@@ -145,11 +166,8 @@ export async function apiUpdateUser(ctx: ServiceContext, id: string, input: Inpu
     if (err instanceof InvalidUsernameError) bad("usernames use a-z, 0-9, ., _ and -, up to 32 characters");
     throw err;
   }
-  if (admin !== undefined || disabled !== undefined) await setUserFlags(ctx.db, user.id, { isAdmin: admin, disabled });
-  if (disabled === true) {
-    await deleteSessionsForUser(ctx.db, user.id);
-    await deleteOpenSetupLinksForUser(ctx.db, user.id);
-  }
+  if (admin !== undefined) await setUserFlags(ctx.db, user.id, { isAdmin: admin });
+  if (disabled !== undefined) await setUserDisabled(ctx.db, user, disabled);
   if (passwordAllowed !== undefined) {
     await setPasswordAllowed(ctx.db, user.id, passwordAllowed);
     if (!passwordAllowed) await deleteSessionsForUser(ctx.db, user.id);
@@ -163,6 +181,7 @@ export async function apiUpdateUser(ctx: ServiceContext, id: string, input: Inpu
 
 export async function apiCreateSetupLink(ctx: ServiceContext, userId: string) {
   const user = (await getUser(ctx.db, userId)) ?? notFound("user");
+  if (user.disabled) conflict("that user is disabled. enable them first");
   const { token, link } = await createSetupLink(ctx.db, user.id, ctx.actor.userId);
   await audit(ctx.db, ctx.actor, "setup_link.create", link.id);
   return { setup_url: setupUrl(ctx.issuer, token), expires_at: link.expiresAt };
