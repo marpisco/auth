@@ -2,6 +2,7 @@ import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { createApiKey, revokeApiKey } from "../src/db/apiKeys";
 import { createGroup, isMember } from "../src/db/groups";
+import { createSession } from "../src/db/sessions";
 import { createSetupLink, setupLinkExists } from "../src/db/setupLinks";
 import { getUser, getUserByLogin } from "../src/db/users";
 import { hashToken } from "../src/lib/tokens";
@@ -153,6 +154,16 @@ describe("/api/v1", () => {
     expect((await api(key, "PATCH", `/users/${u.id}`, { disabled: false })).status).toBe(200);
     expect(await setupLinkExists(env.DB, link.id)).toBe(false);
     expect((await new TestBrowser().get(`/setup/${token}`)).status).toBe(410);
+    expect((await auditRows()).map((r) => r.action)).toEqual(["user.update:disabled", "user.update:disabled"]);
+  });
+  it("no setup link for a disabled user; enabling clears what the disabled period left", async () => {
+    const { key } = await adminKey(); const u = await seedUser();
+    expect((await api(key, "PATCH", `/users/${u.id}`, { disabled: true })).status).toBe(200);
+    expect((await api(key, "POST", `/users/${u.id}/setup-links`)).status).toBe(409);
+    await createSetupLink(env.DB, u.id, "cli"); await createSession(env.DB, u.id, "ua");
+    expect((await api(key, "PATCH", `/users/${u.id}`, { disabled: false })).status).toBe(200);
+    expect(await env.DB.prepare("SELECT count(*) AS n FROM setup_links WHERE user_id = ?").bind(u.id).first("n")).toBe(0);
+    expect(await env.DB.prepare("SELECT count(*) AS n FROM sessions WHERE user_id = ?").bind(u.id).first("n")).toBe(0);
     expect((await auditRows()).map((r) => r.action)).toEqual(["user.update:disabled", "user.update:disabled"]);
   });
   it("groups and members", async () => {

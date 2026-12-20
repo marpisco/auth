@@ -1,6 +1,7 @@
 import { button, escapeHtml, field, notice, table, section } from "@marpisco/design";
 import { deleteSessionsForUser } from "../../db/sessions";
-import { createSetupLink, deleteOpenSetupLinksForUser, setupUrl } from "../../db/setupLinks";
+import { setUserDisabled } from "../../admin/service";
+import { createSetupLink, setupUrl } from "../../db/setupLinks";
 import {
   clearPassword, createUser, DuplicateEmailError, DuplicateUsernameError, getUser, InvalidUsernameError, listUsers, setPasswordAllowed,
   setUserFlags, updateUser,
@@ -20,6 +21,7 @@ const NOTICES: NoticeMap = {
   "invalid-user": { kind: "error", text: "enter a valid email and a name." },
   self: { kind: "error", text: "you can't disable or remove admin from your own account." },
   updated: { kind: "success", text: "user updated." },
+  "disabled-link": { kind: "error", text: "that user is disabled. enable them before you make a setup link." },
   "duplicate-username": { kind: "error", text: "that username is taken." },
   "invalid-username": { kind: "error", text: "usernames use a-z, 0-9, ., _ and -, up to 32 characters." },
   "invalid-name": { kind: "error", text: "enter a name, up to 100 characters." },
@@ -157,12 +159,8 @@ function flagAction(flag: "disable" | "enable" | "admin" | "unadmin"): Route["ha
     if (!user) return errorPage(c, 404, "not found", "that user doesn't exist.");
     const self = user.id === c.session!.userId;
     if (self && (flag === "disable" || flag === "unadmin")) return redirect("/admin/users?notice=self");
-    if (flag === "disable") {
-      await setUserFlags(c.env.DB, user.id, { disabled: true });
-      await deleteSessionsForUser(c.env.DB, user.id);
-      await deleteOpenSetupLinksForUser(c.env.DB, user.id);
-    } else if (flag === "enable") {
-      await setUserFlags(c.env.DB, user.id, { disabled: false });
+    if (flag === "disable" || flag === "enable") {
+      await setUserDisabled(c.env.DB, user, flag === "disable");
     } else {
       await setUserFlags(c.env.DB, user.id, { isAdmin: flag === "admin" });
     }
@@ -173,6 +171,7 @@ function flagAction(flag: "disable" | "enable" | "admin" | "unadmin"): Route["ha
 async function newSetupLink(c: Ctx): Promise<Response> {
   const user = await getUser(c.env.DB, c.params.id);
   if (!user) return errorPage(c, 404, "not found", "that user doesn't exist.");
+  if (user.disabled) return redirect("/admin/users?notice=disabled-link");
   const { token } = await createSetupLink(c.env.DB, user.id, c.session!.userId);
   return oneTimeLink(c, user, setupUrl(c.env.ISSUER, token));
 }

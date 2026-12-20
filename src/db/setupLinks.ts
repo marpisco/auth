@@ -78,7 +78,7 @@ export async function deleteSetupLink(db: D1Database, id: string): Promise<void>
   await deleteSetupLinkStatement(db, id).run();
 }
 
-/** Deletes the user's open links (on disable), so they can't be used once the user is enabled again. */
+/** Deletes the user's open links. Used links stay as history. Called on disable and on enable (`setUserDisabled`). */
 export async function deleteOpenSetupLinksForUser(db: D1Database, userId: string): Promise<void> {
   await db.prepare("DELETE FROM setup_links WHERE user_id = ? AND used_at IS NULL").bind(userId).run();
 }

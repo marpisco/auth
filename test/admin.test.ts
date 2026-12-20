@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 import { createGroup, getGroupByName, isMember, listGroups } from "../src/db/groups";
 import { createSetupLink, setupLinkExists } from "../src/db/setupLinks";
+import { createSession } from "../src/db/sessions";
 import { getUser, getUserByEmail } from "../src/db/users";
 import { hashToken } from "../src/lib/tokens";
 import { TestBrowser } from "./helpers/browser";
@@ -92,6 +93,41 @@ it("disabling a user deletes their open setup links, keeps used ones", async () 
   expect(await setupLinkExists(env.DB, open.link.id)).toBe(false);
   expect(await setupLinkExists(env.DB, used.link.id)).toBe(true);
   expect((await new TestBrowser().get(`/setup/${open.token}`)).status).toBe(410);
+});
+it("no setup link for a disabled user", async () => {
+  const { b } = await admin(); const u = await seedUser();
+  await b.postForm(`/admin/users/${u.id}/disable`, {});
+  const r = await b.postForm(`/admin/users/${u.id}/setup-link`, {});
+  expect(r.status).toBe(303); expect(r.headers.get("location")).toBe("/admin/users?notice=disabled-link");
+  expect(await env.DB.prepare("SELECT count(*) AS n FROM setup_links WHERE user_id = ?").bind(u.id).first("n")).toBe(0);
+});
+it("enabling a user clears links and sessions left from the disabled period", async () => {
+  const { b } = await admin(); const u = await seedUser();
+  await b.postForm(`/admin/users/${u.id}/disable`, {});
+  const { token } = await createSetupLink(env.DB, u.id, "cli");   // e.g. the break-glass script, before it refused
+  await createSession(env.DB, u.id, "ua");                       // verify's createSession racing the disable
+  await b.postForm(`/admin/users/${u.id}/enable`, {});
+  expect((await getUser(env.DB, u.id))?.disabled).toBe(false);
+  expect(await env.DB.prepare("SELECT count(*) AS n FROM setup_links WHERE user_id = ?").bind(u.id).first("n")).toBe(0);
+  expect(await env.DB.prepare("SELECT count(*) AS n FROM sessions WHERE user_id = ?").bind(u.id).first("n")).toBe(0);
+  expect((await new TestBrowser().get(`/setup/${token}`)).status).toBe(410);
+});
+it("enabling an already enabled user keeps their sessions", async () => {
+  const { b } = await admin(); const u = await seedUser(); const b2 = new TestBrowser(); await signIn(b2, u);
+  await b.postForm(`/admin/users/${u.id}/enable`, {});
+  expect((await b2.get("/")).headers.get("location")).toBe("/account");
+});
+it("enable cleans up before it flips the flag: a failing cleanup leaves the user disabled", async () => {
+  const { b } = await admin(); const u = await seedUser();
+  await b.postForm(`/admin/users/${u.id}/disable`, {});
+  await createSession(env.DB, u.id, "ua");
+  await env.DB.prepare("CREATE TRIGGER fail_sess BEFORE DELETE ON sessions BEGIN SELECT RAISE(ABORT, 'delete failed'); END").run();
+  try {
+    expect((await b.postForm(`/admin/users/${u.id}/enable`, {})).status).toBe(500);
+  } finally {
+    await env.DB.prepare("DROP TRIGGER fail_sess").run();
+  }
+  expect((await getUser(env.DB, u.id))?.disabled).toBe(true);
 });
 it("new setup link for an existing user is shown once", async () => {
   const { b } = await admin(); const u = await seedUser();
