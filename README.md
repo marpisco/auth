@@ -153,6 +153,9 @@ admin pages allow). Every write is recorded in the `audit_log` table (who, throu
   The connector keeps access with single-use refresh tokens for at most 30 days from that sign-in, then signs in again.
   They end with the user's sessions: removing a passkey, setting a password, an admin revoking one of the user's
   sessions, forbidding or clearing the password, demoting or disabling the user all disconnect it.
+  A refresh token presented again within 10 s of its use (a retry) is refused without revoking the grant; later
+  reuse revokes it. A refused refresh means re-authorizing the connector, and re-authorizing after a credential change
+  is what ends a grant someone else may hold.
 
 ## Security
 

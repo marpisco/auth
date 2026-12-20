@@ -82,7 +82,11 @@ async function refreshGrant(c: Ctx, client: Client, form: URLSearchParams): Prom
     return tokenError("invalid_grant");
   }
   const accessToken = await accessTokenFor(c.env, client, user.id, row.scope, now);
-  const refreshToken = await issueRefreshToken(db, { clientId: client.id, userId: user.id, scope: row.scope, familyId: row.family_id, expiresAt: row.expires_at, now });
+  const refreshToken = await issueRefreshToken(db, {
+    clientId: client.id, userId: user.id, scope: row.scope, familyId: row.family_id, expiresAt: row.expires_at, spentHash: row.token_hash, now,
+  });
+  // The grant was revoked while this rotation was in flight.
+  if (!refreshToken) return tokenError("invalid_grant");
   return json(
     { access_token: accessToken, token_type: "Bearer", expires_in: TOKEN_TTL_S, refresh_token: refreshToken, scope: row.scope },
     { headers: NO_CACHE },
@@ -135,7 +139,7 @@ async function token(c: Ctx): Promise<Response> {
   // Refresh tokens only for MCP clients with the mcp scope; OIDC apps sign in again.
   const refreshToken =
     client.mcp && scope.includes(MCP_SCOPE)
-      ? await issueRefreshToken(db, { clientId: client.id, userId: user.id, scope: row.scope, now: iat })
+      ? ((await issueRefreshToken(db, { clientId: client.id, userId: user.id, scope: row.scope, now: iat })) ?? undefined)
       : undefined;
   return json(
     { access_token: accessToken, token_type: "Bearer", expires_in: TOKEN_TTL_S, id_token: idToken, refresh_token: refreshToken, scope: row.scope },

@@ -4,6 +4,8 @@ import { createClient, type Client } from "../src/db/clients";
 import { createGroup } from "../src/db/groups";
 import { REFRESH_REUSE_GRACE_S } from "../src/config";
 import { createApiKey } from "../src/db/apiKeys";
+import { endGrantsForUser, issueRefreshToken, useRefreshToken } from "../src/db/refreshTokens";
+import { deleteSessionsForUser } from "../src/db/sessions";
 import { listPasskeys } from "../src/db/passkeys";
 import { setPasswordAllowed, setUserFlags } from "../src/db/users";
 import { nowS } from "../src/lib/time";
@@ -12,6 +14,16 @@ import { exchange, newPkce } from "./helpers/oidc";
 import { enroll, seedUser, signIn } from "./helpers/seed";
 
 type Tokens = { access_token?: string; refresh_token?: string; scope?: string; error?: string };
+
+async function authorizeCode(b: TestBrowser, client: Client) {
+  const { verifier, challenge } = await newPkce();
+  const q = new URLSearchParams({
+    response_type: "code", client_id: client.id, redirect_uri: client.redirectUris[0], state: "s", scope: "mcp",
+    code_challenge: challenge, code_challenge_method: "S256",
+  });
+  const code = new URL((await b.get(`/oauth2/authorize?${q}`)).headers.get("location")!).searchParams.get("code")!;
+  return { code, verifier };
+}
 
 async function mcpSetup() {
   const g = await createGroup(env.DB, { name: "admins" });
@@ -192,6 +204,9 @@ describe("refresh grant lifetime", () => {
 });
 
 describe("refresh reuse grace window", () => {
+  it("is 10 seconds", () => {
+    expect(REFRESH_REUSE_GRACE_S).toBe(10);
+  });
   it("two concurrent refreshes with one token: one 200, one invalid_grant, and the winner's token still works", async () => {
     const { client, secret, first } = await mcpSetup();
     const results = await Promise.all([refresh(client, secret, first.refresh_token!), refresh(client, secret, first.refresh_token!)]);
@@ -207,5 +222,44 @@ describe("refresh reuse grace window", () => {
     await env.DB.prepare("UPDATE refresh_tokens SET used_at = used_at - ? WHERE used_at IS NOT NULL").bind(REFRESH_REUSE_GRACE_S - 2).run();
     expect((await refresh(client, secret, first.refresh_token!)).body.error).toBe("invalid_grant");
     expect((await refresh(client, secret, second.body.refresh_token!)).status).toBe(200);
+  });
+});
+
+describe("pending codes and in-flight rotations end with the grant", () => {
+  it("a code issued before the user's sessions end can't be exchanged after", async () => {
+    const { client, secret, admin, b } = await mcpSetup();
+    const { code, verifier } = await authorizeCode(b, client);
+    await deleteSessionsForUser(env.DB, admin.id);
+    const r = await exchange({ code, client, secret, verifier, redirectUri: client.redirectUris[0], auth: "post" });
+    expect(r.status).toBe(400); expect((await r.json<Tokens>()).error).toBe("invalid_grant");
+    expect(await liveTokens()).toBe(0);
+  });
+  it("a code issued before a password change can't be exchanged after, even in the kept session", async () => {
+    const { client, secret, admin, b } = await mcpSetup();
+    await setPasswordAllowed(env.DB, admin.id, true);
+    const { code, verifier } = await authorizeCode(b, client);
+    const pw = "a long enough password";
+    expect((await b.postForm("/account/password", { password: pw, confirm: pw })).headers.get("location")).toBe("/account?notice=password-set");
+    const r = await exchange({ code, client, secret, verifier, redirectUri: client.redirectUris[0], auth: "post" });
+    expect((await r.json<Tokens>()).error).toBe("invalid_grant");
+  }, 30000);
+  it("an admin revoking one session ends the user's pending codes too", async () => {
+    const { client, secret, b, sid } = await mcpSetup();
+    const { code, verifier } = await authorizeCode(b, client);
+    const { key } = await otherAdmin();
+    expect((await api(key, "DELETE", `/sessions/${sid}`)).status).toBe(200);
+    const r = await exchange({ code, client, secret, verifier, redirectUri: client.redirectUris[0], auth: "post" });
+    expect((await r.json<Tokens>()).error).toBe("invalid_grant");
+  });
+  it("a rotation whose family is revoked mid-flight issues nothing", async () => {
+    const { client, secret, admin, first } = await mcpSetup();
+    const now = nowS();
+    const row = (await useRefreshToken(env.DB, first.refresh_token!, client.id, now))!;
+    await endGrantsForUser(env.DB, admin.id, now);
+    const next = await issueRefreshToken(env.DB, {
+      clientId: client.id, userId: admin.id, scope: row.scope, familyId: row.family_id, expiresAt: row.expires_at, spentHash: row.token_hash, now,
+    });
+    expect(next).toBeNull();
+    expect(await liveTokens()).toBe(0);
   });
 });
