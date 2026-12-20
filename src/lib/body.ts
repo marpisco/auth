@@ -24,3 +24,12 @@ export async function readForm(request: Request): Promise<URLSearchParams> {
   if (!type.startsWith("application/x-www-form-urlencoded")) return new URLSearchParams();
   return new URLSearchParams(await request.text());
 }
+
+/** Multipart or URL-encoded form body (forms with file uploads); an empty FormData when it cannot be parsed. */
+export async function readMultipart(request: Request): Promise<FormData> {
+  try {
+    return await request.formData();
+  } catch {
+    return new FormData();
+  }
+}
