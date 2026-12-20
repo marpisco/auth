@@ -8,6 +8,7 @@ import {
   addMemberStatement, createGroup, deleteGroup, DuplicateGroupError, getGroup, GroupInUseError, InvalidGroupNameError, isMember,
   listGroups, listMembers, removeMemberStatement, type Group,
 } from "../db/groups";
+import { revokeRefreshTokensForSessionUserStatement } from "../db/refreshTokens";
 import { deleteSessionStatement, deleteSessionsForUser, listSessions, sessionExists } from "../db/sessions";
 import { createSetupLink, deleteOpenSetupLinksForUser, deleteSetupLinkStatement, listSetupLinks, setupLinkExists, setupUrl } from "../db/setupLinks";
 import {
@@ -356,6 +357,10 @@ export async function apiListSessions(ctx: ServiceContext) {
 
 export async function apiRevokeSession(ctx: ServiceContext, id: string) {
   if (!(await sessionExists(ctx.db, id))) notFound("session");
-  await ctx.db.batch([deleteSessionStatement(ctx.db, id), auditStatement(ctx.db, ctx.actor, "session.revoke", id)]);
+  await ctx.db.batch([
+    revokeRefreshTokensForSessionUserStatement(ctx.db, id, nowS()),
+    deleteSessionStatement(ctx.db, id),
+    auditStatement(ctx.db, ctx.actor, "session.revoke", id),
+  ]);
   return { revoked: true };
 }

@@ -13,23 +13,42 @@ export interface RefreshRow {
   revoked_at: number | null;
 }
 
-/** A new refresh token (stored as its SHA-256), in a new family unless one is given. */
+/**
+ * A new refresh token (stored as its SHA-256), in a new family unless one is given. A new family lives REFRESH_TTL_S;
+ * a rotation passes the spent token's `expiresAt`, so a family never outlives its first sign-in by more than that.
+ */
 export async function issueRefreshToken(
   db: D1Database,
-  input: { clientId: string; userId: string; scope: string; familyId?: string; now: number },
+  input: { clientId: string; userId: string; scope: string; familyId?: string; expiresAt?: number; now: number },
 ): Promise<string> {
   const token = randomToken();
   await db
     .prepare(
       "INSERT INTO refresh_tokens (token_hash, family_id, client_id, user_id, scope, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
     )
-    .bind(await hashToken(token), input.familyId ?? randomToken(16), input.clientId, input.userId, input.scope, input.now, input.now + REFRESH_TTL_S)
+    .bind(await hashToken(token), input.familyId ?? randomToken(16), input.clientId, input.userId, input.scope, input.now, input.expiresAt ?? input.now + REFRESH_TTL_S)
     .run();
   return token;
 }
 
 export async function revokeRefreshFamily(db: D1Database, familyId: string, now: number): Promise<void> {
   await db.prepare("UPDATE refresh_tokens SET revoked_at = ? WHERE family_id = ? AND revoked_at IS NULL").bind(now, familyId).run();
+}
+
+/** Revokes every refresh token of the user, for the places that end the user's sessions for security reasons. */
+export function revokeRefreshTokensForUserStatement(db: D1Database, userId: string, now: number): D1PreparedStatement {
+  return db.prepare("UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL").bind(now, userId);
+}
+
+export async function revokeRefreshTokensForUser(db: D1Database, userId: string, now: number): Promise<void> {
+  await revokeRefreshTokensForUserStatement(db, userId, now).run();
+}
+
+/** The same for the user of a session, batched before the session row is deleted (an admin ending one session). */
+export function revokeRefreshTokensForSessionUserStatement(db: D1Database, sessionId: string, now: number): D1PreparedStatement {
+  return db
+    .prepare("UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = (SELECT user_id FROM sessions WHERE id = ?) AND revoked_at IS NULL")
+    .bind(now, sessionId);
 }
 
 /**

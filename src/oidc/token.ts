@@ -82,7 +82,7 @@ async function refreshGrant(c: Ctx, client: Client, form: URLSearchParams): Prom
     return tokenError("invalid_grant");
   }
   const accessToken = await accessTokenFor(c.env, client, user.id, row.scope, now);
-  const refreshToken = await issueRefreshToken(db, { clientId: client.id, userId: user.id, scope: row.scope, familyId: row.family_id, now });
+  const refreshToken = await issueRefreshToken(db, { clientId: client.id, userId: user.id, scope: row.scope, familyId: row.family_id, expiresAt: row.expires_at, now });
   return json(
     { access_token: accessToken, token_type: "Bearer", expires_in: TOKEN_TTL_S, refresh_token: refreshToken, scope: row.scope },
     { headers: NO_CACHE },
