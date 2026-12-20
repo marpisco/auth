@@ -18,6 +18,15 @@ it("POST without CSRF token → 403, with wrong Origin → 403, with both → 30
   expect(ok.headers.get("location")).toBe("/signin");
   expect(b.cookie("__Host-session")).toBeUndefined();
 });
+it("POST with a form content type and an unparseable body → 403, not 500", async () => {
+  const b = new TestBrowser(); const u = await seedUser(); await signIn(b, u);
+  const r = await b.send("/signout", {
+    method: "POST",
+    headers: { "Content-Type": "multipart/form-data; boundary=x", Origin: new URL(b.base).origin },
+    body: "this is not a multipart body",
+  });
+  expect(r.status).toBe(403);
+});
 it("revoked session no longer signs in", async () => {
   const b = new TestBrowser(); const u = await seedUser(); const sid = await signIn(b, u);
   expect((await b.get("/")).headers.get("location")).toBe("/account");
