@@ -133,6 +133,12 @@ it("userinfo for a disabled user → 401", async () => {
   await setUserFlags(env.DB, u.id, { disabled: true });
   expect((await new TestBrowser().get("/oauth2/userinfo", { Authorization: `Bearer ${t.access_token}` })).status).toBe(401);
 });
+it("userinfo after the user is removed from the app's group → 401 invalid_token", async () => {
+  const { u, res } = await flow(); const t = await res.json<Tokens>();
+  await removeMember(env.DB, (await getGroupByName(env.DB, "ss"))!.id, u.id);
+  const r = await new TestBrowser().get("/oauth2/userinfo", { Authorization: `Bearer ${t.access_token}` });
+  expect(r.status).toBe(401); expect(r.headers.get("www-authenticate")).toBe('Bearer error="invalid_token"');
+});
 it("token endpoint needs no CSRF but rejects JSON bodies", async () => {
   const { secret, c } = await member();
   const r = await exports.default.fetch(new Request(`${env.ISSUER}/oauth2/token`, {
