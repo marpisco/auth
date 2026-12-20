@@ -3,6 +3,7 @@ import { serializeCookie } from "../lib/cookies";
 import { newId } from "../lib/ids";
 import { nowS } from "../lib/time";
 import { hashToken, randomToken } from "../lib/tokens";
+import { revokeRefreshTokensForUserStatement } from "./refreshTokens";
 import { toUser, USER_COLUMNS, type User } from "./users";
 
 export interface Session {
@@ -89,13 +90,17 @@ export async function sessionExists(db: D1Database, id: string): Promise<boolean
   return (await db.prepare("SELECT 1 AS x FROM sessions WHERE id = ?").bind(id).first()) !== null;
 }
 
+/** Ends every session of the user, and their refresh tokens (MCP grants started from a session end with it). */
 export async function deleteSessionsForUser(db: D1Database, userId: string): Promise<void> {
-  await db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId).run();
+  await db.batch([db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId), revokeRefreshTokensForUserStatement(db, userId, nowS())]);
 }
 
-/** Ends every session of the user except `keepId` (e.g. after a passkey is removed). */
+/** Ends every session of the user except `keepId` (e.g. after a passkey is removed), and every refresh token. */
 export async function deleteOtherSessions(db: D1Database, userId: string, keepId: string): Promise<void> {
-  await db.prepare("DELETE FROM sessions WHERE user_id = ? AND id != ?").bind(userId, keepId).run();
+  await db.batch([
+    db.prepare("DELETE FROM sessions WHERE user_id = ? AND id != ?").bind(userId, keepId),
+    revokeRefreshTokensForUserStatement(db, userId, nowS()),
+  ]);
 }
 
 export function sessionCookie(token: string): string {

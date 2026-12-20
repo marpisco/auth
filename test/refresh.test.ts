@@ -2,11 +2,13 @@ import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { createClient, type Client } from "../src/db/clients";
 import { createGroup } from "../src/db/groups";
-import { setUserFlags } from "../src/db/users";
+import { createApiKey } from "../src/db/apiKeys";
+import { listPasskeys } from "../src/db/passkeys";
+import { setPasswordAllowed, setUserFlags } from "../src/db/users";
 import { nowS } from "../src/lib/time";
 import { TestBrowser } from "./helpers/browser";
 import { exchange, newPkce } from "./helpers/oidc";
-import { seedUser, signIn } from "./helpers/seed";
+import { enroll, seedUser, signIn } from "./helpers/seed";
 
 type Tokens = { access_token?: string; refresh_token?: string; scope?: string; error?: string };
 
@@ -16,7 +18,7 @@ async function mcpSetup() {
     id: "claude", name: "Claude", redirectUris: ["https://claude.ai/api/mcp/auth_callback"], postLogoutRedirectUris: [], allowedGroupId: g.id, mcp: true,
   });
   const admin = await seedUser({ admin: true });
-  const b = new TestBrowser(); await signIn(b, admin);
+  const b = new TestBrowser(); const sid = await signIn(b, admin);
   const { verifier, challenge } = await newPkce();
   const q = new URLSearchParams({
     response_type: "code", client_id: "claude", redirect_uri: client.redirectUris[0], state: "s", scope: "mcp",
@@ -24,7 +26,7 @@ async function mcpSetup() {
   });
   const code = new URL((await b.get(`/oauth2/authorize?${q}`)).headers.get("location")!).searchParams.get("code")!;
   const first = await (await exchange({ code, client, secret, verifier, redirectUri: client.redirectUris[0], auth: "post" })).json<Tokens>();
-  return { client, secret, admin, first };
+  return { client, secret, admin, first, b, sid };
 }
 
 async function refresh(client: Client, secret: string, token: string) {
@@ -92,5 +94,97 @@ describe("M9 refresh tokens for MCP clients", () => {
     const { client, first } = await mcpSetup();
     const r = await refresh(client, "wrong", first.refresh_token!);
     expect(r.status).toBe(401);
+  });
+});
+
+const DAY = 86400;
+const liveTokens = () => env.DB.prepare("SELECT count(*) AS n FROM refresh_tokens WHERE revoked_at IS NULL").first<number>("n");
+
+function api(key: string, method: string, path: string, body?: unknown) {
+  return exports.default.fetch(new Request(`${env.ISSUER}/api/v1${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${key}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }));
+}
+
+async function otherAdmin() {
+  const root = await seedUser({ admin: true });
+  const browser = new TestBrowser(); await signIn(browser, root);
+  const { key } = await createApiKey(env.DB, { ownerId: root.id, label: "test" });
+  return { browser, key };
+}
+
+describe("refresh grants end with the user's sessions", () => {
+  it("removing a passkey revokes the user's refresh tokens", async () => {
+    const { client, secret, admin, first } = await mcpSetup();
+    const b = new TestBrowser(); await enroll(b, admin); await enroll(b, admin);
+    const [pk] = await listPasskeys(env.DB, admin.id);
+    expect((await b.postForm(`/account/passkeys/${pk.id}/delete`, {})).headers.get("location")).toBe("/account?notice=removed");
+    expect((await refresh(client, secret, first.refresh_token!)).body.error).toBe("invalid_grant");
+    expect(await liveTokens()).toBe(0);
+  });
+  it("setting a password revokes the user's refresh tokens", async () => {
+    const { client, secret, admin, first, b } = await mcpSetup();
+    await setPasswordAllowed(env.DB, admin.id, true);
+    const pw = "a long enough password";
+    expect((await b.postForm("/account/password", { password: pw, confirm: pw })).headers.get("location")).toBe("/account?notice=password-set");
+    expect((await refresh(client, secret, first.refresh_token!)).body.error).toBe("invalid_grant");
+  }, 30000);
+  it.each(["disable", "unadmin", "password-revoke", "password-clear"])("admin page %s revokes them, even if undone before the next refresh", async (action) => {
+    const { client, secret, admin, first } = await mcpSetup();
+    const { browser } = await otherAdmin();
+    await setPasswordAllowed(env.DB, admin.id, true);
+    expect((await browser.postForm(`/admin/users/${admin.id}/${action}`, {})).status).toBe(303);
+    await setUserFlags(env.DB, admin.id, { isAdmin: true, disabled: false });
+    expect(await liveTokens()).toBe(0);
+    expect((await refresh(client, secret, first.refresh_token!)).body.error).toBe("invalid_grant");
+  });
+  it("admin page revoking one of the user's sessions revokes them", async () => {
+    const { client, secret, first, sid } = await mcpSetup();
+    const { browser } = await otherAdmin();
+    expect((await browser.postForm(`/admin/sessions/${sid}/revoke`, {})).status).toBe(303);
+    expect((await refresh(client, secret, first.refresh_token!)).body.error).toBe("invalid_grant");
+  });
+  it.each([
+    ["disabled", { disabled: true }],
+    ["demoted", { admin: false }],
+    ["password forbidden", { password_allowed: false }],
+  ])("API: %s revokes them, even if undone before the next refresh", async (_what, patch) => {
+    const { client, secret, admin, first } = await mcpSetup();
+    const { key } = await otherAdmin();
+    expect((await api(key, "PATCH", `/users/${admin.id}`, patch)).status).toBe(200);
+    await setUserFlags(env.DB, admin.id, { isAdmin: true, disabled: false });
+    expect(await liveTokens()).toBe(0);
+    expect((await refresh(client, secret, first.refresh_token!)).body.error).toBe("invalid_grant");
+  });
+  it("API: revoking one of the user's sessions revokes them", async () => {
+    const { client, secret, first, sid } = await mcpSetup();
+    const { key } = await otherAdmin();
+    expect((await api(key, "DELETE", `/sessions/${sid}`)).status).toBe(200);
+    expect((await refresh(client, secret, first.refresh_token!)).body.error).toBe("invalid_grant");
+  });
+  it("signing out or another user's recovery leaves them alone", async () => {
+    const { client, secret, first, b } = await mcpSetup();
+    expect((await b.postForm("/signout", {})).status).toBe(303);
+    const { browser } = await otherAdmin();
+    const other = await seedUser(); const ob = new TestBrowser(); await signIn(ob, other);
+    await browser.postForm(`/admin/users/${other.id}/disable`, {});
+    expect((await refresh(client, secret, first.refresh_token!)).status).toBe(200);
+  });
+});
+
+describe("refresh grant lifetime", () => {
+  it("rotation keeps the family's first expiry instead of starting a new 30 days", async () => {
+    const { client, secret, first } = await mcpSetup();
+    await env.DB.prepare("UPDATE refresh_tokens SET created_at = created_at - ?1, expires_at = expires_at - ?1").bind(29 * DAY).run();
+    const original = await env.DB.prepare("SELECT created_at, expires_at FROM refresh_tokens").first<{ created_at: number; expires_at: number }>();
+    const r = await refresh(client, secret, first.refresh_token!);
+    expect(r.status).toBe(200);
+    const next = await env.DB.prepare("SELECT expires_at FROM refresh_tokens WHERE used_at IS NULL").first<number>("expires_at");
+    expect(next).toBe(original!.expires_at);
+    expect(next).toBeLessThanOrEqual(original!.created_at + 30 * DAY);
+    await env.DB.prepare("UPDATE refresh_tokens SET expires_at = ?").bind(nowS() - 1).run();
+    expect((await refresh(client, secret, r.body.refresh_token!)).body.error).toBe("invalid_grant");
   });
 });

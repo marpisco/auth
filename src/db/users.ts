@@ -1,6 +1,7 @@
 import { newId } from "../lib/ids";
 import { nowS } from "../lib/time";
 import { isUniqueViolation } from "./errors";
+import { revokeRefreshTokensForUser } from "./refreshTokens";
 
 export interface User {
   id: string;
@@ -188,7 +189,8 @@ export async function setUserFlags(db: D1Database, id: string, flags: { isAdmin?
   }
   if (flags.disabled !== undefined) {
     await db.prepare("UPDATE users SET disabled = ? WHERE id = ?").bind(flags.disabled ? 1 : 0, id).run();
-  }
+  }  // MCP access is admin-only: demoting or disabling ends the user's refresh tokens, so undoing it doesn't revive them.
+  if (flags.isAdmin === false || flags.disabled === true) await revokeRefreshTokensForUser(db, id, nowS());
 }
 
 export async function groupNamesForUser(db: D1Database, userId: string): Promise<string[]> {

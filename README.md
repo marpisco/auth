@@ -150,6 +150,9 @@ admin pages allow). Every write is recorded in the `audit_log` table (who, throu
   `https://claude.ai/api/mcp/auth_callback`, tick **mcp client**, and keep the secret. In Claude, add a custom connector
   with the URL `<issuer>/mcp` and, under advanced settings, that client id and secret. Claude finds the sign-in through
   `/.well-known/oauth-protected-resource/mcp`; only admins can authorize it.
+  The connector keeps access with single-use refresh tokens for at most 30 days from that sign-in, then signs in again.
+  They end with the user's sessions: removing a passkey, setting a password, an admin revoking one of the user's
+  sessions, forbidding or clearing the password, demoting or disabling the user all disconnect it.
 
 ## Security
 
