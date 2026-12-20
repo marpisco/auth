@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 import { createGroup, getGroupByName, isMember, listGroups } from "../src/db/groups";
-import { createSetupLink } from "../src/db/setupLinks";
+import { createSetupLink, setupLinkExists } from "../src/db/setupLinks";
 import { getUser, getUserByEmail } from "../src/db/users";
 import { hashToken } from "../src/lib/tokens";
 import { TestBrowser } from "./helpers/browser";
@@ -82,6 +82,16 @@ it("disabling a user ends their sessions", async () => {
   await b.postForm(`/admin/users/${u.id}/disable`, {});
   expect((await b2.get("/")).headers.get("location")).toBe("/signin");
   expect(await env.DB.prepare("SELECT count(*) AS n FROM sessions WHERE user_id = ?").bind(u.id).first("n")).toBe(0);
+});
+it("disabling a user deletes their open setup links, keeps used ones", async () => {
+  const { b } = await admin(); const u = await seedUser();
+  const open = await createSetupLink(env.DB, u.id, "cli"); const used = await createSetupLink(env.DB, u.id, "cli");
+  await env.DB.prepare("UPDATE setup_links SET used_at = ? WHERE id = ?").bind(1, used.link.id).run();
+  await b.postForm(`/admin/users/${u.id}/disable`, {});
+  await b.postForm(`/admin/users/${u.id}/enable`, {});
+  expect(await setupLinkExists(env.DB, open.link.id)).toBe(false);
+  expect(await setupLinkExists(env.DB, used.link.id)).toBe(true);
+  expect((await new TestBrowser().get(`/setup/${open.token}`)).status).toBe(410);
 });
 it("new setup link for an existing user is shown once", async () => {
   const { b } = await admin(); const u = await seedUser();

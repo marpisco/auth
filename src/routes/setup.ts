@@ -70,8 +70,8 @@ async function verify(c: Ctx): Promise<Response> {
   if (!credential || (await getPasskeyByCredentialId(db, credential.credentialId))) {
     return fail(400, "setting up the passkey failed. try again.");
   }
-  // Spend the link and store the passkey in one transaction: the insert only runs if the link was still open, and a
-  // failing insert rolls the link back to unused.
+  // Spend the link and store the passkey in one transaction: the insert only runs if the link was still open and its
+  // user still enabled, and a failing insert rolls the link back to unused.
   const { statement: insert } = insertPasskeyStatement(
     db,
     { ...credential, userId: link.user_id, name: passkeyName(body.name) },

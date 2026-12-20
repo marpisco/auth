@@ -5,6 +5,7 @@ import { listPasskeys } from "../src/db/passkeys";
 import { consumeSetupLink, createSetupLink } from "../src/db/setupLinks";
 import { nowS } from "../src/lib/time";
 import { hashToken } from "../src/lib/tokens";
+import { setUserFlags } from "../src/db/users";
 import { SoftAuthenticator } from "./helpers/authenticator";
 import { TestBrowser } from "./helpers/browser";
 import { enroll, seedUser, signIn } from "./helpers/seed";
@@ -54,6 +55,17 @@ it("link used between options and verify → 410, no passkey stored", async () =
   await consumeSetupLink(env.DB, link.id, nowS());
   expect((await b.postJson(`/setup/${token}/verify`, { response: await a.register(opts), name: "x" })).status).toBe(410);
   expect(await listPasskeys(env.DB, u.id)).toHaveLength(0);
+});
+it("user disabled between options and verify → 410, nothing stored, link still unused", async () => {
+  const u = await seedUser(); const { token, link } = await createSetupLink(env.DB, u.id, "cli");
+  const b = new TestBrowser(); const a = new SoftAuthenticator({ rpId: env.RP_ID, origin: env.ISSUER });
+  const opts = await options(b, token);
+  await setUserFlags(env.DB, u.id, { disabled: true });
+  expect((await b.postJson(`/setup/${token}/verify`, { response: await a.register(opts), name: "x" })).status).toBe(410);
+  expect(await listPasskeys(env.DB, u.id)).toHaveLength(0);
+  expect(b.cookie("__Host-session")).toBeUndefined();
+  expect(await env.DB.prepare("SELECT count(*) AS n FROM sessions WHERE user_id = ?").bind(u.id).first("n")).toBe(0);
+  expect(await env.DB.prepare("SELECT used_at FROM setup_links WHERE id = ?").bind(link.id).first("used_at")).toBeNull();
 });
 it("registration without user verification is refused", async () => {
   const u = await seedUser(); const { token } = await createSetupLink(env.DB, u.id, "cli");

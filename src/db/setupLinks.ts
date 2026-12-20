@@ -48,8 +48,14 @@ export async function findUsableSetupLink(db: D1Database, token: string, now: nu
   return r ? toSetupLink(r) : null;
 }
 
+/** Spends an open, unexpired link, only while its user is still enabled (the user may be disabled after /options). */
 export function consumeSetupLinkStatement(db: D1Database, id: string, now: number): D1PreparedStatement {
-  return db.prepare("UPDATE setup_links SET used_at = ? WHERE id = ? AND used_at IS NULL AND expires_at > ?").bind(now, id, now);
+  return db
+    .prepare(
+      `UPDATE setup_links SET used_at = ? WHERE id = ? AND used_at IS NULL AND expires_at > ?
+       AND user_id IN (SELECT id FROM users WHERE disabled = 0)`,
+    )
+    .bind(now, id, now);
 }
 
 export async function consumeSetupLink(db: D1Database, id: string, now: number): Promise<boolean> {
@@ -70,6 +76,11 @@ export function deleteSetupLinkStatement(db: D1Database, id: string): D1Prepared
 
 export async function deleteSetupLink(db: D1Database, id: string): Promise<void> {
   await deleteSetupLinkStatement(db, id).run();
+}
+
+/** Deletes the user's open links (on disable), so they can't be used once the user is enabled again. */
+export async function deleteOpenSetupLinksForUser(db: D1Database, userId: string): Promise<void> {
+  await db.prepare("DELETE FROM setup_links WHERE user_id = ? AND used_at IS NULL").bind(userId).run();
 }
 
 export async function setupLinkExists(db: D1Database, id: string): Promise<boolean> {
