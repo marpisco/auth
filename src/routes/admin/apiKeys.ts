@@ -2,6 +2,7 @@ import { button, escapeHtml, field, notice, section, table } from "@marpisco/des
 import { apiKeyExists, listApiKeys, prepareApiKey, revokeApiKeyStatement } from "../../db/apiKeys";
 import { auditStatement, type Actor } from "../../db/audit";
 import { readForm } from "../../lib/body";
+import { adminReverifyRedirect, recentlyVerified } from "../../lib/guard";
 import { redirect } from "../../lib/http";
 import type { Ctx, Route } from "../../lib/router";
 import { adminPage } from "../../views/admin";
@@ -32,6 +33,8 @@ async function list(c: Ctx): Promise<Response> {
 }
 
 async function create(c: Ctx): Promise<Response> {
+  // An API key is a permanent admin credential: a stale (possibly stolen) session may not mint one.
+  if (!recentlyVerified(c.session!)) return adminReverifyRedirect();
   const label = (await readForm(c.request)).get("label") ?? "";
   const { key, apiKey, statement } = await prepareApiKey(c.env.DB, { ownerId: c.session!.userId, label });
   await c.env.DB.batch([statement, auditStatement(c.env.DB, sessionActor(c), "api_key.create", apiKey.id)]);

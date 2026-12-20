@@ -15,9 +15,10 @@ hands over a setup link that registers a passkey. Passwords are off unless an ad
 
 - The sign-in page reads like an ssh session: type a user name (or nothing) and press Enter. Passkeys are
   discoverable, so the name is only a hint; users an admin allowed a password get ssh's password prompt instead.
-- Users manage their passkeys (and password, if allowed) at `/account`. Adding a passkey needs a recent check: a
-  sign-in or setup link in the last 5 minutes, or a passkey confirmation on the page, so a stolen session cookie
-  alone can't add a passkey.
+- Users manage their passkeys (and password, if allowed) at `/account`. Creating a permanent credential needs a recent
+  check: a sign-in or setup link in the last 5 minutes, or a passkey confirmation on `/account`. That covers adding a
+  passkey, setting a first password, and, under `/admin`, creating a user, a setup link or an API key, so a stolen
+  session cookie alone can't plant one. Changing a password asks for the current one instead.
 - Admins manage users, groups, apps (OIDC clients), setup links, sessions and API keys under `/admin`.
 - Apps sign users in through the standard authorization code flow with PKCE. An app can be limited to one group.
 - A daily cron removes expired sessions, codes, challenges, refresh tokens and setup links.

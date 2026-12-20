@@ -8,6 +8,7 @@ import {
   type PublicKeyCredentialRequestOptionsJSON,
   type RegistrationResponseJSON,
 } from "@simplewebauthn/server";
+import { isoBase64URL } from "@simplewebauthn/server/helpers";
 import type { Passkey } from "./db/passkeys";
 import type { User } from "./db/users";
 
@@ -64,13 +65,41 @@ export function authenticationOptions(env: Env): Promise<PublicKeyCredentialRequ
   return generateAuthenticationOptions({ rpID: env.RP_ID, userVerification: "required", allowCredentials: [] });
 }
 
-/** Re-check of the signed-in user before a sensitive change: only their own passkeys, user verification required. */
-export function reverifyOptions(env: Env, passkeys: Passkey[]): Promise<PublicKeyCredentialRequestOptionsJSON> {
+const SESSION_TAG_BYTES = 16;
+
+/** The challenge's last bytes: a hash of the session it was issued to, so another session can't redeem it. */
+async function sessionTag(sessionId: string): Promise<Uint8Array> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`reverify:${sessionId}`));
+  return new Uint8Array(digest).slice(0, SESSION_TAG_BYTES);
+}
+
+/**
+ * Re-check of the signed-in user before a sensitive change: only their own passkeys, user verification required.
+ * The challenge is 32 random bytes followed by a tag of `sessionId` (see reverifyChallengeFor).
+ */
+export async function reverifyOptions(env: Env, passkeys: Passkey[], sessionId: string): Promise<PublicKeyCredentialRequestOptionsJSON> {
+  const challenge = new Uint8Array(32 + SESSION_TAG_BYTES);
+  crypto.getRandomValues(challenge.subarray(0, 32));
+  challenge.set(await sessionTag(sessionId), 32);
   return generateAuthenticationOptions({
     rpID: env.RP_ID,
     userVerification: "required",
+    challenge,
     allowCredentials: passkeys.map((p) => ({ id: p.credentialId, transports: p.transports })),
   });
+}
+
+/** Whether a stored reverify challenge (base64url) was issued to `sessionId`. */
+export async function reverifyChallengeFor(challenge: string, sessionId: string): Promise<boolean> {
+  let bytes: Uint8Array;
+  try {
+    bytes = isoBase64URL.toBuffer(challenge);
+  } catch {
+    return false;
+  }
+  if (bytes.length !== 32 + SESSION_TAG_BYTES) return false;
+  const tag = await sessionTag(sessionId);
+  return tag.every((b, i) => b === bytes[32 + i]);
 }
 
 export async function verifyAuthentication(
