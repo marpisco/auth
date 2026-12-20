@@ -21,7 +21,7 @@ it("cleanup removes expired rows and keeps live ones", async () => {
   const live = await createSession(env.DB, u.id, "a"); const old = await createSession(env.DB, u.id, "b");
   await env.DB.prepare("UPDATE sessions SET expires_at = ? WHERE id = ?").bind(now - 1, old.session.id).run();
 
-  const code = { clientId: "ss", userId: u.id, redirectUri: "https://ss.nvld.dev/auth/callback", scope: "openid", nonce: "n", codeChallenge: "c", authTime: now };
+  const code = { clientId: "ss", userId: u.id, redirectUri: "https://ss.nvld.dev/auth/callback", scope: "openid", nonce: "n", codeChallenge: "c", authTime: now, sessionId: live.session.id };
   await createAuthCode(env.DB, code); await createAuthCode(env.DB, code); await createAuthCode(env.DB, code);
   const codes = await ids("auth_codes", "code_hash");
   await env.DB.prepare("UPDATE auth_codes SET expires_at = ? WHERE code_hash = ?").bind(now - 2 * day, codes[1]).run();

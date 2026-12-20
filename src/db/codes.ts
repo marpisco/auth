@@ -13,6 +13,8 @@ export interface AuthCodeRow {
   code_challenge: string;
   /** When the session behind the code signed in; NULL for codes issued before migration 0008. */
   auth_time: number | null;
+  /** The session the code was issued in; null for codes from before migration 0009. */
+  session_id: string | null;
   created_at: number;
   expires_at: number;
   used_at: number | null;
@@ -20,15 +22,15 @@ export interface AuthCodeRow {
 
 export async function createAuthCode(
   db: D1Database,
-  input: { clientId: string; userId: string; redirectUri: string; scope: string; nonce: string; codeChallenge: string; authTime: number },
+  input: { clientId: string; userId: string; redirectUri: string; scope: string; nonce: string; codeChallenge: string; authTime: number; sessionId: string },
 ): Promise<string> {
   const code = randomToken();
   const now = nowS();
   await db
     .prepare(
-      "INSERT INTO auth_codes (code_hash, client_id, user_id, redirect_uri, scope, nonce, code_challenge, auth_time, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO auth_codes (code_hash, client_id, user_id, redirect_uri, scope, nonce, code_challenge, auth_time, session_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
-    .bind(await hashToken(code), input.clientId, input.userId, input.redirectUri, input.scope, input.nonce, input.codeChallenge, input.authTime, now, now + CODE_TTL_S)
+    .bind(await hashToken(code), input.clientId, input.userId, input.redirectUri, input.scope, input.nonce, input.codeChallenge, input.authTime, input.sessionId, now, now + CODE_TTL_S)
     .run();
   return code;
 }

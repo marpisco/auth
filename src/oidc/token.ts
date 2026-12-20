@@ -8,7 +8,7 @@ import { json } from "../lib/http";
 import type { Ctx, Route } from "../lib/router";
 import { nowS } from "../lib/time";
 import { randomToken, safeEqual } from "../lib/tokens";
-import { userClaims } from "./claims";
+import { sessionSid, userClaims } from "./claims";
 import { signJwt } from "./keys";
 import { isValidVerifier, s256 } from "./pkce";
 
@@ -123,8 +123,13 @@ async function token(c: Ctx): Promise<Response> {
   const exp = iat + TOKEN_TTL_S;
   const claims = userClaims(user, await groupNamesForUser(db, user.id), scope);
   // An ID token only for OpenID requests (MCP clients ask for plain OAuth "mcp" access).
+  const extra = {
+    ...(row.auth_time !== null ? { auth_time: row.auth_time } : {}),
+    ...(row.nonce ? { nonce: row.nonce } : {}),
+    ...(row.session_id ? { sid: await sessionSid(row.session_id) } : {}),
+  };
   const idToken = scope.includes("openid")
-    ? await signJwt(c.env, { ...claims, iss: c.env.ISSUER, aud: client.id, sub: user.id, iat, exp, ...(row.auth_time !== null ? { auth_time: row.auth_time } : {}), ...(row.nonce ? { nonce: row.nonce } : {}) }, "JWT")
+    ? await signJwt(c.env, { ...claims, iss: c.env.ISSUER, aud: client.id, sub: user.id, iat, exp, ...extra }, "JWT")
     : undefined;
   const accessToken = await accessTokenFor(c.env, client, user.id, row.scope, iat);
   // Refresh tokens only for MCP clients with the mcp scope; OIDC apps sign in again.
