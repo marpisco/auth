@@ -17,8 +17,9 @@ hands over a setup link that registers a passkey. Passwords are off unless an ad
   discoverable, so the name is only a hint; users an admin allowed a password get ssh's password prompt instead.
 - Users manage their passkeys (and password, if allowed) at `/account`. Creating a permanent credential needs a recent
   check: a sign-in or setup link in the last 5 minutes, or a passkey confirmation on `/account`. That covers adding a
-  passkey, setting a first password, and, under `/admin`, creating a user, a setup link or an API key, so a stolen
-  session cookie alone can't plant one. Changing a password asks for the current one instead.
+  passkey, setting a first password, and, under `/admin`, creating a user, a setup link, an API key or an app (or
+  changing an app or its secret), so a stolen session cookie alone can't plant one. Changing a password asks for the
+  current one instead.
 - Admins manage users, groups, apps (OIDC clients), setup links, sessions and API keys under `/admin`.
 - Apps sign users in through the standard authorization code flow with PKCE. An app can be limited to one group.
 - A daily cron removes expired sessions, codes, challenges, refresh tokens and setup links.
@@ -153,7 +154,8 @@ admin pages allow). Every write is recorded in the `audit_log` table (who, throu
 - **Claude (custom connector)**: on `/admin/clients` add an app with the redirect URI
   `https://claude.ai/api/mcp/auth_callback`, tick **mcp client**, and keep the secret. In Claude, add a custom connector
   with the URL `<issuer>/mcp` and, under advanced settings, that client id and secret. Claude finds the sign-in through
-  `/.well-known/oauth-protected-resource/mcp`; only admins can authorize it.
+  `/.well-known/oauth-protected-resource/mcp`; only admins can authorize it. Authorizing the connector asks you to sign
+  in again if your last check is older than 5 minutes.
   The connector keeps access with single-use refresh tokens for at most 30 days from that sign-in, then signs in again.
   They end with the user's sessions: removing a passkey, setting a password, an admin revoking one of the user's
   sessions, forbidding or clearing the password, demoting or disabling the user all disconnect it.
