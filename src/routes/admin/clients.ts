@@ -3,6 +3,7 @@ import {
   createClient, deleteClient, getClient, InvalidClientError, listClients, rotateClientSecret, updateClient, type Client,
 } from "../../db/clients";
 import { listGroups } from "../../db/groups";
+import { readMultipart } from "../../lib/body";
 import { LOGO_MAX_BYTES, logoDataUrl, logoVersion } from "../../lib/logo";
 import { redirect } from "../../lib/http";
 import type { Ctx, Route } from "../../lib/router";
@@ -104,7 +105,7 @@ async function list(c: Ctx): Promise<Response> {
 }
 
 async function create(c: Ctx): Promise<Response> {
-  const form = await c.request.formData();
+  const form = await readMultipart(c.request);
   try {
     const { client, secret } = await createClient(c.env.DB, {
       ...(await readClientFields(form)),
@@ -136,7 +137,7 @@ async function update(c: Ctx): Promise<Response> {
   const client = await getClient(c.env.DB, c.params.id);
   if (!client) return errorPage(c, 404, "not found", "that client doesn't exist.");
   const base = `/admin/clients/${encodeURIComponent(client.id)}`;
-  const form = await c.request.formData();
+  const form = await readMultipart(c.request);
   try {
     const logo = text(form, "remove_logo") === "1" ? null : await uploadedLogo(form);
     await updateClient(c.env.DB, client.id, { ...(await readClientFields(form)), logo });

@@ -72,3 +72,24 @@ it("non-admin gets 403 on /admin/clients", async () => {
   const b = new TestBrowser(); await signIn(b, await seedUser());
   expect((await b.get("/admin/clients")).status).toBe(403);
 });
+const BAD_BODIES: [string, Record<string, string>, string | undefined][] = [
+  ["garbage multipart", { "Content-Type": "multipart/form-data; boundary=x" }, "not a multipart body"],
+  ["json", { "Content-Type": "application/json" }, '{"name":"x"}'],
+  ["no content type", {}, undefined],
+];
+it.each(BAD_BODIES)("create with a %s body → validation notice, no row, not a 500", async (_n, type, body) => {
+  const b = await admin();
+  await b.get("/admin/clients");
+  const r = await b.send("/admin/clients", { method: "POST", headers: { ...type, Origin: new URL(b.base).origin, "X-CSRF-Token": b.cookie("__Host-csrf")! }, body });
+  expect(r.status).toBe(303);
+  expect(r.headers.get("location")).toMatch(/^\/admin\/clients\?notice=invalid-/);
+  expect(await env.DB.prepare("SELECT count(*) AS n FROM clients").first("n")).toBe(0);
+});
+it.each(BAD_BODIES)("update with a %s body → validation notice, client unchanged, not a 500", async (_n, type, body) => {
+  const b = await admin(); const { client } = await seedClient();
+  await b.get("/admin/clients");
+  const r = await b.send(`/admin/clients/${client.id}`, { method: "POST", headers: { ...type, Origin: new URL(b.base).origin, "X-CSRF-Token": b.cookie("__Host-csrf")! }, body });
+  expect(r.status).toBe(303);
+  expect(r.headers.get("location")).toMatch(new RegExp(`^/admin/clients/${client.id}\\?notice=invalid-`));
+  expect(await getClient(env.DB, client.id)).toEqual(client);
+});
