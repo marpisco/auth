@@ -3,7 +3,7 @@ import { serializeCookie } from "../lib/cookies";
 import { newId } from "../lib/ids";
 import { nowS } from "../lib/time";
 
-export type ChallengePurpose = "setup" | "add" | "signin";
+export type ChallengePurpose = "setup" | "add" | "signin" | "reverify";
 
 export async function createChallenge(
   db: D1Database,

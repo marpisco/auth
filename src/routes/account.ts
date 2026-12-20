@@ -1,11 +1,11 @@
 import { button, escapeHtml, field, table, section } from "@marpisco/design";
-import type { RegistrationResponseJSON } from "@simplewebauthn/server";
+import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { COOKIES } from "../config";
 import { listUserApps } from "../db/clients";
 import { logoVersion } from "../lib/logo";
 import { challengeCookie, createChallenge, takeChallenge } from "../db/challenges";
-import { deletePasskey, getPasskeyByCredentialId, insertPasskey, listPasskeys } from "../db/passkeys";
-import { deleteOtherSessions } from "../db/sessions";
+import { deletePasskey, getPasskeyByCredentialId, insertPasskey, listPasskeys, recordPasskeyUse } from "../db/passkeys";
+import { deleteOtherSessions, markSessionVerified, type Session } from "../db/sessions";
 import { getPasswordHash, groupNamesForUser, setPassword } from "../db/users";
 import { passkeyName, readForm, readJson } from "../lib/body";
 import { passwordHasher } from "../lib/password";
@@ -16,10 +16,11 @@ import { nowS } from "../lib/time";
 import { formatTime, noticeFromQuery, type NoticeMap } from "../views/format";
 import { csrfField, errorPage, layout, postButton } from "../views/layout";
 import { PASSKEY_SCRIPT, passkeyButton } from "../views/passkey";
-import { registrationOptions, verifyRegistration } from "../webauthn";
+import { registrationOptions, reverifyOptions, verifyAuthentication, verifyRegistration } from "../webauthn";
 
 const NOTICES: NoticeMap = {
   added: { kind: "success", text: "passkey added." },
+  verified: { kind: "success", text: "confirmed. add the new passkey within 5 minutes." },
   removed: { kind: "success", text: "passkey removed. other devices were signed out." },
   "last-passkey": { kind: "error", text: "you can't remove your only passkey. add another one first." },
   "password-set": { kind: "success", text: "password saved. other devices were signed out." },
@@ -34,6 +35,22 @@ const MIN_PASSWORD = 12;
 /** Setting the first password needs a sign-in this recent (there is no current password to ask for). */
 const FRESH_SIGNIN_S = 600;
 const MAX_PASSWORD = 128;
+/**
+ * Adding a passkey needs the session to have proved the user this recently (a sign-in, a setup link, or a passkey
+ * re-check here), so a stolen session cookie alone can't plant a permanent passkey.
+ */
+const REVERIFY_WINDOW_S = 300;
+
+function recentlyVerified(session: Session): boolean {
+  return nowS() - session.verifiedAt <= REVERIFY_WINDOW_S;
+}
+
+/** 403 the add-passkey script shows as is; `reverify` tells a client the fix is a passkey re-check. */
+function reverifyRequired(): Response {
+  const res = json({ error: "confirm it's you first: reload the page and use your passkey.", reverify: true }, { status: 403 });
+  res.headers.append("Set-Cookie", clearCookie(COOKIES.challenge));
+  return res;
+}
 
 /** The apps this user can open, with their logos. */
 async function appsSection(c: Ctx): Promise<string> {
@@ -87,8 +104,8 @@ async function changePassword(c: Ctx): Promise<Response> {
   return redirect("/account?notice=password-set");
 }
 
-function fail(): Response {
-  const res = json({ error: "adding the passkey failed. try again." }, { status: 400 });
+function fail(message = "adding the passkey failed. try again."): Response {
+  const res = json({ error: message }, { status: 400 });
   res.headers.append("Set-Cookie", clearCookie(COOKIES.challenge));
   return res;
 }
@@ -108,9 +125,13 @@ async function page(c: Ctx): Promise<Response> {
     postButton({ action: `/account/passkeys/${encodeURIComponent(p.id)}/delete`, label: "remove", csrf: c.csrf, variant: "danger" }),
   ]);
   const passkeyTable = table({ columns: ["name", "created", "last used", "synced", ""], rows, empty: "no passkeys" });
-  const add =
-    `<form data-passkey-form>${field({ label: "passkey name", name: "name", value: "passkey", hint: "e.g. laptop or phone", autocomplete: "off" })}</form>` +
-    passkeyButton({ kind: "create", label: "add a passkey", options: "/account/passkeys/options", verify: "/account/passkeys/verify" });
+  const add = recentlyVerified(c.session!)
+    ? `<form data-passkey-form>${field({ label: "passkey name", name: "name", value: "passkey", hint: "e.g. laptop or phone", autocomplete: "off" })}</form>` +
+      passkeyButton({ kind: "create", label: "add a passkey", options: "/account/passkeys/options", verify: "/account/passkeys/verify" })
+    : passkeys.length === 0
+      ? `<p>to add a passkey, sign out and sign in again, then add it within 5 minutes.</p>`
+      : `<p>to add a passkey, confirm it's you with one you already have. or sign out and sign in again.</p>` +
+        passkeyButton({ kind: "get", label: "confirm with passkey", options: "/account/reverify/options", verify: "/account/reverify/verify" });
   const body =
     `<h1>account</h1>${noticeFromQuery(c, NOTICES)}` +
     section({ command: "whoami", html: profile }) +
@@ -122,6 +143,7 @@ async function page(c: Ctx): Promise<Response> {
 }
 
 async function addOptions(c: Ctx): Promise<Response> {
+  if (!recentlyVerified(c.session!)) return reverifyRequired();
   const user = c.session!.user;
   const opts = await registrationOptions(c.env, user, await listPasskeys(c.env.DB, user.id));
   const id = await createChallenge(c.env.DB, { challenge: opts.challenge, purpose: "add", userId: user.id });
@@ -129,6 +151,7 @@ async function addOptions(c: Ctx): Promise<Response> {
 }
 
 async function addVerify(c: Ctx): Promise<Response> {
+  if (!recentlyVerified(c.session!)) return reverifyRequired();
   const db = c.env.DB;
   const user = c.session!.user;
   const body = await readJson(c.request);
@@ -139,6 +162,36 @@ async function addVerify(c: Ctx): Promise<Response> {
   if (!credential || (await getPasskeyByCredentialId(db, credential.credentialId))) return fail();
   await insertPasskey(db, { ...credential, userId: user.id, name: passkeyName(body.name) });
   const res = json({ redirect: "/account?notice=added" });
+  res.headers.append("Set-Cookie", clearCookie(COOKIES.challenge));
+  return res;
+}
+
+async function reverifyStart(c: Ctx): Promise<Response> {
+  const user = c.session!.user;
+  const opts = await reverifyOptions(c.env, await listPasskeys(c.env.DB, user.id));
+  const id = await createChallenge(c.env.DB, { challenge: opts.challenge, purpose: "reverify", userId: user.id });
+  return json(opts, { headers: { "Set-Cookie": challengeCookie(id) } });
+}
+
+/** Passkey re-check: the same assertion as sign-in, but it must be one of this user's passkeys and keeps this session. */
+async function reverifyFinish(c: Ctx): Promise<Response> {
+  const db = c.env.DB;
+  const session = c.session!;
+  const failed = () => fail("that didn't confirm it's you. try again.");
+  const body = await readJson(c.request);
+  const challengeId = parseCookies(c.request.headers.get("Cookie")).get(COOKIES.challenge);
+  const challenge = challengeId ? await takeChallenge(db, challengeId, "reverify", nowS()) : null;
+  if (!challenge || challenge.userId !== session.userId) return failed();
+  const response = body?.response as AuthenticationResponseJSON | undefined;
+  if (!response || typeof response !== "object" || typeof response.id !== "string") return failed();
+  const passkey = await getPasskeyByCredentialId(db, response.id);
+  if (!passkey || passkey.userId !== session.userId) return failed();
+  const result = await verifyAuthentication(c.env, response, challenge.challenge, passkey);
+  if (!result) return failed();
+  const now = nowS();
+  await recordPasskeyUse(db, passkey.id, result.newCounter, now);
+  await markSessionVerified(db, session.id, now);
+  const res = json({ redirect: "/account?notice=verified" });
   res.headers.append("Set-Cookie", clearCookie(COOKIES.challenge));
   return res;
 }
@@ -157,6 +210,8 @@ export const accountRoutes: Route[] = [
   { method: "GET", path: "/account", auth: "user", handler: page },
   { method: "POST", path: "/account/passkeys/options", auth: "user", handler: addOptions },
   { method: "POST", path: "/account/passkeys/verify", auth: "user", handler: addVerify },
+  { method: "POST", path: "/account/reverify/options", auth: "user", handler: reverifyStart },
+  { method: "POST", path: "/account/reverify/verify", auth: "user", handler: reverifyFinish },
   { method: "POST", path: "/account/passkeys/:id/delete", auth: "user", handler: remove },
   { method: "POST", path: "/account/password", auth: "user", handler: changePassword },
 ];

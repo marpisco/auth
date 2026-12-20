@@ -27,7 +27,7 @@ const svgLogo = (glyph: string, color: string) =>
 const link = async (userId: string, created: number, used: number | null, by: string) =>
   `INSERT INTO setup_links (id, user_id, token_hash, created_by, created_at, expires_at, used_at) VALUES (${s(newId("sul"))}, ${s(userId)}, ${s(await hashToken(randomToken()))}, ${s(by)}, ${created}, ${created + SETUP_LINK_TTL_S}, ${used ?? "NULL"})`;
 const session = async (userId: string, token: string, ua: string) =>
-  `INSERT INTO sessions (id, token_hash, user_id, user_agent, created_at, expires_at, last_seen_at) VALUES (${s(newId("ses"))}, ${s(await hashToken(token))}, ${s(userId)}, ${s(ua)}, ${now}, ${now + SESSION_TTL_S}, ${now})`;
+  `INSERT INTO sessions (id, token_hash, user_id, user_agent, created_at, verified_at, expires_at, last_seen_at) VALUES (${s(newId("ses"))}, ${s(await hashToken(token))}, ${s(userId)}, ${s(ua)}, ${now}, ${now}, ${now + SESSION_TTL_S}, ${now})`;
 
 await d1Execute(
   [
