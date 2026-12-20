@@ -8,6 +8,7 @@ import {
   type User,
 } from "../../db/users";
 import { readForm } from "../../lib/body";
+import { adminReverifyRedirect, recentlyVerified } from "../../lib/guard";
 import { redirect } from "../../lib/http";
 import type { Ctx, Route } from "../../lib/router";
 import { adminPage, checkboxField } from "../../views/admin";
@@ -70,6 +71,8 @@ async function list(c: Ctx): Promise<Response> {
 }
 
 async function create(c: Ctx): Promise<Response> {
+  // A new user comes with a setup link: a permanent credential, like newSetupLink.
+  if (!recentlyVerified(c.session!)) return adminReverifyRedirect();
   const form = await readForm(c.request);
   const email = (form.get("email") ?? "").trim();
   const name = (form.get("name") ?? "").trim();
@@ -169,6 +172,7 @@ function flagAction(flag: "disable" | "enable" | "admin" | "unadmin"): Route["ha
 }
 
 async function newSetupLink(c: Ctx): Promise<Response> {
+  if (!recentlyVerified(c.session!)) return adminReverifyRedirect();
   const user = await getUser(c.env.DB, c.params.id);
   if (!user) return errorPage(c, 404, "not found", "that user doesn't exist.");
   if (user.disabled) return redirect("/admin/users?notice=disabled-link");

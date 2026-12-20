@@ -5,7 +5,8 @@ import { listUserApps } from "../db/clients";
 import { logoVersion } from "../lib/logo";
 import { challengeCookie, createChallenge, takeChallenge } from "../db/challenges";
 import { deletePasskey, getPasskeyByCredentialId, insertPasskey, listPasskeys, recordPasskeyUse } from "../db/passkeys";
-import { deleteOtherSessions, markSessionVerified, type Session } from "../db/sessions";
+import { deleteOtherSessions, markSessionVerified } from "../db/sessions";
+import { recentlyVerified } from "../lib/guard";
 import { getPasswordHash, groupNamesForUser, setPassword } from "../db/users";
 import { passkeyName, readForm, readJson } from "../lib/body";
 import { passwordHasher } from "../lib/password";
@@ -16,7 +17,7 @@ import { nowS } from "../lib/time";
 import { formatTime, noticeFromQuery, type NoticeMap } from "../views/format";
 import { csrfField, errorPage, layout, postButton } from "../views/layout";
 import { PASSKEY_SCRIPT, passkeyButton } from "../views/passkey";
-import { registrationOptions, reverifyOptions, verifyAuthentication, verifyRegistration } from "../webauthn";
+import { registrationOptions, reverifyChallengeFor, reverifyOptions, verifyAuthentication, verifyRegistration } from "../webauthn";
 
 const NOTICES: NoticeMap = {
   added: { kind: "success", text: "passkey added." },
@@ -28,26 +29,18 @@ const NOTICES: NoticeMap = {
   "password-mismatch": { kind: "error", text: "the two passwords don't match." },
   "password-wrong": { kind: "error", text: "the current password is wrong." },
   "password-limited": { kind: "error", text: "too many attempts. wait a minute and try again." },
-  "password-reauth": { kind: "error", text: "to set a first password, sign out and sign in again with your passkey, then set it within 10 minutes." },
+  "password-reauth": { kind: "error", text: "to set a first password, confirm it's you with a passkey above (or sign out and sign in again), then set it within 5 minutes." },
+  "reverify-admin": { kind: "error", text: "confirm it's you with a passkey first, then go back and try again." },
 };
 
 const MIN_PASSWORD = 12;
-/** Setting the first password needs a sign-in this recent (there is no current password to ask for). */
-const FRESH_SIGNIN_S = 600;
 const MAX_PASSWORD = 128;
-/**
- * Adding a passkey needs the session to have proved the user this recently (a sign-in, a setup link, or a passkey
- * re-check here), so a stolen session cookie alone can't plant a permanent passkey.
- */
-const REVERIFY_WINDOW_S = 300;
-
-function recentlyVerified(session: Session): boolean {
-  return nowS() - session.verifiedAt <= REVERIFY_WINDOW_S;
-}
-
-/** 403 the add-passkey script shows as is; `reverify` tells a client the fix is a passkey re-check. */
-function reverifyRequired(): Response {
-  const res = json({ error: "confirm it's you first: reload the page and use your passkey.", reverify: true }, { status: 403 });
+/** 403 the add-passkey script shows as is; `reverify` tells a client the fix is a re-check (or, with no passkey, a sign-in). */
+function reverifyRequired(hasPasskey: boolean): Response {
+  const error = hasPasskey
+    ? "confirm it's you first: reload the page and use your passkey."
+    : "sign out and sign in again, then add the passkey within 5 minutes.";
+  const res = json({ error, reverify: true }, { status: 403 });
   res.headers.append("Set-Cookie", clearCookie(COOKIES.challenge));
   return res;
 }
@@ -71,6 +64,8 @@ async function appsSection(c: Ctx): Promise<string> {
 function passwordSection(c: Ctx): string {
   const user = c.session!.user;
   if (!user.passwordAllowed) return "";
+  if (!user.hasPassword && !recentlyVerified(c.session!))
+    return section({ command: "passwd", html: "<p>no password yet. to set a first password, confirm it's you first (see passkey add).</p>" });
   const current = user.hasPassword
     ? field({ label: "current password", name: "current", type: "password", required: true, autocomplete: "current-password" })
     : "";
@@ -90,7 +85,9 @@ async function changePassword(c: Ctx): Promise<Response> {
   const password = form.get("password") ?? "";
   if (password.length < MIN_PASSWORD || password.length > MAX_PASSWORD) return redirect("/account?notice=password-short");
   if (password !== (form.get("confirm") ?? "")) return redirect("/account?notice=password-mismatch");
-  if (!user.hasPassword && nowS() - c.session!.createdAt > FRESH_SIGNIN_S) return redirect("/account?notice=password-reauth");
+  // No current password to ask for, so the first one needs a recent check, like adding a passkey. Changing it needs
+  // the current password (below), which a stolen session doesn't have.
+  if (!user.hasPassword && !recentlyVerified(c.session!)) return redirect("/account?notice=password-reauth");
   if (user.hasPassword) {
     // Its own key, so strangers failing sign-ins on this account can't lock the owner out of changing it.
     if (!(await c.env.SIGNIN_ACCOUNT_LIMITER.limit({ key: `acct-change:${user.id}` })).success) return redirect("/account?notice=password-limited");
@@ -143,16 +140,17 @@ async function page(c: Ctx): Promise<Response> {
 }
 
 async function addOptions(c: Ctx): Promise<Response> {
-  if (!recentlyVerified(c.session!)) return reverifyRequired();
   const user = c.session!.user;
-  const opts = await registrationOptions(c.env, user, await listPasskeys(c.env.DB, user.id));
+  const passkeys = await listPasskeys(c.env.DB, user.id);
+  if (!recentlyVerified(c.session!)) return reverifyRequired(passkeys.length > 0);
+  const opts = await registrationOptions(c.env, user, passkeys);
   const id = await createChallenge(c.env.DB, { challenge: opts.challenge, purpose: "add", userId: user.id });
   return json(opts, { headers: { "Set-Cookie": challengeCookie(id) } });
 }
 
 async function addVerify(c: Ctx): Promise<Response> {
-  if (!recentlyVerified(c.session!)) return reverifyRequired();
   const db = c.env.DB;
+  if (!recentlyVerified(c.session!)) return reverifyRequired((await listPasskeys(db, c.session!.userId)).length > 0);
   const user = c.session!.user;
   const body = await readJson(c.request);
   const challengeId = parseCookies(c.request.headers.get("Cookie")).get(COOKIES.challenge);
@@ -168,7 +166,7 @@ async function addVerify(c: Ctx): Promise<Response> {
 
 async function reverifyStart(c: Ctx): Promise<Response> {
   const user = c.session!.user;
-  const opts = await reverifyOptions(c.env, await listPasskeys(c.env.DB, user.id));
+  const opts = await reverifyOptions(c.env, await listPasskeys(c.env.DB, user.id), c.session!.id);
   const id = await createChallenge(c.env.DB, { challenge: opts.challenge, purpose: "reverify", userId: user.id });
   return json(opts, { headers: { "Set-Cookie": challengeCookie(id) } });
 }
@@ -181,7 +179,7 @@ async function reverifyFinish(c: Ctx): Promise<Response> {
   const body = await readJson(c.request);
   const challengeId = parseCookies(c.request.headers.get("Cookie")).get(COOKIES.challenge);
   const challenge = challengeId ? await takeChallenge(db, challengeId, "reverify", nowS()) : null;
-  if (!challenge || challenge.userId !== session.userId) return failed();
+  if (!challenge || challenge.userId !== session.userId || !(await reverifyChallengeFor(challenge.challenge, session.id))) return failed();
   const response = body?.response as AuthenticationResponseJSON | undefined;
   if (!response || typeof response !== "object" || typeof response.id !== "string") return failed();
   const passkey = await getPasskeyByCredentialId(db, response.id);
