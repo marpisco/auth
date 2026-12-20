@@ -1,4 +1,4 @@
-import type { PublicKeyCredentialCreationOptionsJSON } from "@simplewebauthn/server";
+import type { PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/server";
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 import { insertPasskey, listPasskeys } from "../src/db/passkeys";
@@ -79,4 +79,74 @@ it("removing a passkey signs out the user's other sessions, keeps this one", asy
   expect(await env.DB.prepare("SELECT id FROM sessions WHERE id = ?").bind(otherSid).first()).toBeNull();
   expect((await other.get("/account")).headers.get("location")).toMatch(/^\/signin/);
   expect((await b.get("/account")).status).toBe(200);
+});
+
+// ---- issue #4: adding a passkey needs a recent passkey check ----
+const REVERIFY_S = 300;
+const ageVerification = (userId: string, seconds: number) =>
+  env.DB.prepare("UPDATE sessions SET verified_at = verified_at - ? WHERE user_id = ?").bind(seconds, userId).run();
+const reverifyOptions = async (b: TestBrowser) =>
+  (await b.postJson("/account/reverify/options", {})).json<PublicKeyCredentialRequestOptionsJSON>();
+
+it("a session checked more than 5 minutes ago can't get add-passkey options", async () => {
+  const u = await seedUser(); const b = new TestBrowser(); await enroll(b, u);
+  await ageVerification(u.id, REVERIFY_S + 1);
+  const r = await b.postJson("/account/passkeys/options", {});
+  expect(r.status).toBe(403);
+  expect(await r.json()).toMatchObject({ reverify: true });
+  expect(b.cookie("__Host-webauthn")).toBeUndefined();
+  const page = await (await b.get("/account")).text();
+  expect(page).toContain('data-passkey="get"');
+  expect(page).toContain('data-options="/account/reverify/options"');
+  expect(page).not.toContain('data-passkey="create"');
+});
+it("a stale session can't finish adding a passkey with options fetched while fresh", async () => {
+  const u = await seedUser(); const b = new TestBrowser(); await enroll(b, u);
+  const opts = await addOptions(b);
+  await ageVerification(u.id, REVERIFY_S + 1);
+  const a2 = new SoftAuthenticator({ rpId: env.RP_ID, origin: env.ISSUER });
+  const r = await b.postJson("/account/passkeys/verify", { response: await a2.register(opts), name: "phone" });
+  expect(r.status).toBe(403);
+  expect(await listPasskeys(env.DB, u.id)).toHaveLength(1);
+});
+it("a fresh passkey check lets a stale session add a passkey", async () => {
+  const u = await seedUser(); const b = new TestBrowser(); const a1 = await enroll(b, u);
+  await ageVerification(u.id, REVERIFY_S + 1);
+  const ro = await reverifyOptions(b);
+  expect(ro.userVerification).toBe("required");
+  expect(ro.allowCredentials?.map((c) => c.id)).toEqual([a1.credentialId]);
+  const v = await b.postJson("/account/reverify/verify", { response: await a1.authenticate(ro) });
+  expect(v.status).toBe(200); expect(await v.json()).toEqual({ redirect: "/account?notice=verified" });
+  expect(await (await b.get("/account?notice=verified")).text()).toContain('data-passkey="create"');
+  const a2 = new SoftAuthenticator({ rpId: env.RP_ID, origin: env.ISSUER });
+  const added = await b.postJson("/account/passkeys/verify", { response: await a2.register(await addOptions(b)), name: "phone" });
+  expect(added.status).toBe(200);
+  expect(await listPasskeys(env.DB, u.id)).toHaveLength(2);
+});
+it("re-verification refuses another user's passkey and a passkey without user verification", async () => {
+  const ua = await seedUser(); const ba = new TestBrowser(); await enroll(ba, ua);
+  const ub = await seedUser(); const bb = new TestBrowser(); const aB = await enroll(bb, ub);
+  await ageVerification(ua.id, REVERIFY_S + 1);
+  expect((await ba.postJson("/account/reverify/verify", { response: await aB.authenticate(await reverifyOptions(ba)) })).status).toBe(400);
+  aB.uv = false;
+  await ageVerification(ub.id, REVERIFY_S + 1);
+  expect((await bb.postJson("/account/reverify/verify", { response: await aB.authenticate(await reverifyOptions(bb)) })).status).toBe(400);
+  expect((await ba.postJson("/account/passkeys/options", {})).status).toBe(403);
+  expect((await bb.postJson("/account/passkeys/options", {})).status).toBe(403);
+});
+it("a sign-in challenge can't be used to re-verify", async () => {
+  const u = await seedUser(); const b = new TestBrowser(); const a1 = await enroll(b, u);
+  await ageVerification(u.id, REVERIFY_S + 1);
+  const so = await (await b.postJson("/signin/options", {})).json<PublicKeyCredentialRequestOptionsJSON>();
+  expect((await b.postJson("/account/reverify/verify", { response: await a1.authenticate(so) })).status).toBe(400);
+});
+it("a stale session with no passkey is told to sign in again, and a fresh sign-in may add one", async () => {
+  const u = await seedUser(); const b = new TestBrowser(); await signIn(b, u);
+  await ageVerification(u.id, REVERIFY_S + 1);
+  const page = await (await b.get("/account")).text();
+  expect(page).toContain("sign out and sign in again, then add it within 5 minutes.");
+  expect(page).not.toContain('data-passkey="');
+  expect((await b.postJson("/account/passkeys/options", {})).status).toBe(403);
+  const fresh = new TestBrowser(); await signIn(fresh, u);
+  expect((await fresh.postJson("/account/passkeys/options", {})).status).toBe(200);
 });

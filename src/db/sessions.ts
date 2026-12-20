@@ -11,6 +11,8 @@ export interface Session {
   userId: string;
   user: User;
   createdAt: number;
+  /** When this session last proved the user: sign-in, setup link, or a passkey re-check on /account. */
+  verifiedAt: number;
   expiresAt: number;
 }
 
@@ -22,18 +24,19 @@ export async function createSession(db: D1Database, userId: string, userAgent: s
   const id = newId("ses");
   await db
     .prepare(
-      "INSERT INTO sessions (id, token_hash, user_id, user_agent, created_at, expires_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO sessions (id, token_hash, user_id, user_agent, created_at, verified_at, expires_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     )
-    .bind(id, await hashToken(token), userId, userAgent.slice(0, 200), now, now + SESSION_TTL_S, now)
+    .bind(id, await hashToken(token), userId, userAgent.slice(0, 200), now, now, now + SESSION_TTL_S, now)
     .run();
   const row = await db.prepare(`SELECT ${USER_COLUMNS} FROM users WHERE id = ?`).bind(userId).first<Parameters<typeof toUser>[0]>();
   if (!row) throw new Error("session for a missing user");
-  return { token, session: { id, userId, user: toUser(row), createdAt: now, expiresAt: now + SESSION_TTL_S } };
+  return { token, session: { id, userId, user: toUser(row), createdAt: now, verifiedAt: now, expiresAt: now + SESSION_TTL_S } };
 }
 
 type SessionRow = Parameters<typeof toUser>[0] & {
   session_id: string;
   session_created_at: number;
+  verified_at: number;
   expires_at: number;
   last_seen_at: number;
 };
@@ -41,7 +44,7 @@ type SessionRow = Parameters<typeof toUser>[0] & {
 export async function getSessionByToken(db: D1Database, token: string, now: number): Promise<Session | null> {
   const row = await db
     .prepare(
-      `SELECT ${USER_COLUMNS}, s.id AS session_id, s.created_at AS session_created_at, s.expires_at, s.last_seen_at
+      `SELECT ${USER_COLUMNS}, s.id AS session_id, s.created_at AS session_created_at, s.verified_at, s.expires_at, s.last_seen_at
        FROM sessions s JOIN users ON users.id = s.user_id
        WHERE s.token_hash = ? AND s.expires_at > ? AND users.disabled = 0`,
     )
@@ -52,13 +55,13 @@ export async function getSessionByToken(db: D1Database, token: string, now: numb
     await db.prepare("UPDATE sessions SET last_seen_at = ? WHERE id = ?").bind(now, row.session_id).run();
   }
   const user = toUser(row);
-  return { id: row.session_id, userId: user.id, user, createdAt: row.session_created_at, expiresAt: row.expires_at };
+  return { id: row.session_id, userId: user.id, user, createdAt: row.session_created_at, verifiedAt: row.verified_at, expiresAt: row.expires_at };
 }
 
 export async function listSessions(db: D1Database): Promise<(Session & { userAgent: string; lastSeenAt: number })[]> {
   const { results } = await db
     .prepare(
-      `SELECT ${USER_COLUMNS}, s.id AS session_id, s.created_at AS session_created_at, s.expires_at, s.last_seen_at, s.user_agent
+      `SELECT ${USER_COLUMNS}, s.id AS session_id, s.created_at AS session_created_at, s.verified_at, s.expires_at, s.last_seen_at, s.user_agent
        FROM sessions s JOIN users ON users.id = s.user_id
        WHERE s.expires_at > ? ORDER BY s.last_seen_at DESC`,
     )
@@ -71,11 +74,17 @@ export async function listSessions(db: D1Database): Promise<(Session & { userAge
       userId: user.id,
       user,
       createdAt: r.session_created_at,
+      verifiedAt: r.verified_at,
       expiresAt: r.expires_at,
       userAgent: r.user_agent,
       lastSeenAt: r.last_seen_at,
     };
   });
+}
+
+/** Records a passkey re-check on this session (see `verifiedAt`). */
+export async function markSessionVerified(db: D1Database, id: string, now: number): Promise<void> {
+  await db.prepare("UPDATE sessions SET verified_at = ? WHERE id = ?").bind(now, id).run();
 }
 
 export function deleteSessionStatement(db: D1Database, id: string): D1PreparedStatement {

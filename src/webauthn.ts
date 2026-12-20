@@ -64,6 +64,15 @@ export function authenticationOptions(env: Env): Promise<PublicKeyCredentialRequ
   return generateAuthenticationOptions({ rpID: env.RP_ID, userVerification: "required", allowCredentials: [] });
 }
 
+/** Re-check of the signed-in user before a sensitive change: only their own passkeys, user verification required. */
+export function reverifyOptions(env: Env, passkeys: Passkey[]): Promise<PublicKeyCredentialRequestOptionsJSON> {
+  return generateAuthenticationOptions({
+    rpID: env.RP_ID,
+    userVerification: "required",
+    allowCredentials: passkeys.map((p) => ({ id: p.credentialId, transports: p.transports })),
+  });
+}
+
 export async function verifyAuthentication(
   env: Env,
   response: AuthenticationResponseJSON,
