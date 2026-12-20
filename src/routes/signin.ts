@@ -36,7 +36,8 @@ function decodeUserHandle(handle: string): string | null {
 
 async function page(c: Ctx): Promise<Response> {
   const returnTo = safeReturnTo(c.url.searchParams.get("return_to"), c.env.ISSUER);
-  if (c.session) return redirect(returnTo);
+  // reauth=1: /oauth2/authorize wants a fresh sign-in (prompt=login or max_age), so show the prompt anyway.
+  if (c.session && c.url.searchParams.get("reauth") !== "1") return redirect(returnTo);
   // An ssh session: `guest@<site>:~$ ssh [user]@<site>`. The user box is only an autofill hint
   // (passkeys are discoverable); Enter or [enter] starts the passkey prompt, passkey.js prints the output lines.
   const site = escapeHtml(c.env.SITE_NAME);

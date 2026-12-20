@@ -123,9 +123,10 @@ bun run typecheck
 | Discovery | `/.well-known/openid-configuration` |
 | Endpoints | `/oauth2/authorize`, `/oauth2/token`, `/oauth2/userinfo`, `/oauth2/jwks`, `/oauth2/logout` |
 | Flow | authorization code, PKCE S256 and `state` required; `nonce` optional (echoed in the ID token when sent) |
+| Prompt | `prompt=none` never shows a page: no session or a stale one → `login_required`, user outside the group → `access_denied`; `prompt=login` and `max_age` (seconds, `0` = always) ask to sign in again |
 | Client auth | `client_secret_basic`, `client_secret_post` |
 | Scopes | `openid email profile groups` |
-| ID token | ES256 with `kid`; `sub`, `email`, `email_verified`, `name`, `groups`; 1 h, no refresh tokens |
+| ID token | ES256 with `kid`; `sub`, `auth_time`, `email`, `email_verified`, `name`, `groups`; 1 h, no refresh tokens |
 
 Clients (redirect URIs, allowed group, secret) are managed on `/admin/clients`. A user outside the client's group is
 refused at `/oauth2/authorize`.

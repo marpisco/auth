@@ -153,3 +153,13 @@ it("token and userinfo answers set no cookies", async () => {
   const r = await exports.default.fetch(new Request(`${env.ISSUER}/oauth2/userinfo`, { headers: { Authorization: `Bearer ${t.access_token}` } }));
   expect(r.headers.getSetCookie()).toEqual([]);
 });
+it("ID token carries auth_time: when the session signed in", async () => {
+  const { client, secret } = await seedClient(); const u = await seedUser({ groups: ["ss"] }); const b = new TestBrowser();
+  const sid = await signIn(b, u);
+  await env.DB.prepare("UPDATE sessions SET created_at = created_at - 500 WHERE id = ?").bind(sid).run();
+  const created = await env.DB.prepare("SELECT created_at FROM sessions WHERE id = ?").bind(sid).first<number>("created_at");
+  const c = await getCode(b, client);
+  const t = await (await exchange({ code: c.code, client, secret, verifier: c.verifier, redirectUri: c.redirectUri })).json<Tokens>();
+  const { payload } = await jwtVerify(t.id_token, await jwks());
+  expect(payload.auth_time).toBe(created); expect(payload.iat! - created!).toBeGreaterThanOrEqual(500);
+});
