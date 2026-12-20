@@ -64,8 +64,8 @@ function accessTokenFor(env: Env, client: Client, userId: string, scope: string,
 }
 
 /**
- * grant_type=refresh_token, MCP clients only. The token is spent and replaced in the same family; a spent token
- * presented again revokes the family. If the user is no longer an active admin or the app is no longer an MCP
+ * grant_type=refresh_token, MCP clients only. The token is spent and replaced in the same family, keeping its expiry;
+ * a spent token presented again revokes the family (after a short grace window for retries). If the user is no longer an active admin or the app is no longer an MCP
  * client, the family is revoked.
  */
 async function refreshGrant(c: Ctx, client: Client, form: URLSearchParams): Promise<Response> {

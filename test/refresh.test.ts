@@ -2,6 +2,7 @@ import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { createClient, type Client } from "../src/db/clients";
 import { createGroup } from "../src/db/groups";
+import { REFRESH_REUSE_GRACE_S } from "../src/config";
 import { createApiKey } from "../src/db/apiKeys";
 import { listPasskeys } from "../src/db/passkeys";
 import { setPasswordAllowed, setUserFlags } from "../src/db/users";
@@ -66,9 +67,10 @@ describe("M9 refresh tokens for MCP clients", () => {
     const again = await refresh(client, secret, r.body.refresh_token!);
     expect(again.status).toBe(200);
   });
-  it("reusing a spent refresh token revokes the whole chain", async () => {
+  it("reusing a spent refresh token after the grace window revokes the whole chain", async () => {
     const { client, secret, first } = await mcpSetup();
     const second = await refresh(client, secret, first.refresh_token!);
+    await env.DB.prepare("UPDATE refresh_tokens SET used_at = used_at - ? WHERE used_at IS NOT NULL").bind(REFRESH_REUSE_GRACE_S + 1).run();
     const reuse = await refresh(client, secret, first.refresh_token!);
     expect(reuse.status).toBe(400); expect(reuse.body.error).toBe("invalid_grant");
     expect((await refresh(client, secret, second.body.refresh_token!)).body.error).toBe("invalid_grant");
@@ -186,5 +188,24 @@ describe("refresh grant lifetime", () => {
     expect(next).toBeLessThanOrEqual(original!.created_at + 30 * DAY);
     await env.DB.prepare("UPDATE refresh_tokens SET expires_at = ?").bind(nowS() - 1).run();
     expect((await refresh(client, secret, r.body.refresh_token!)).body.error).toBe("invalid_grant");
+  });
+});
+
+describe("refresh reuse grace window", () => {
+  it("two concurrent refreshes with one token: one 200, one invalid_grant, and the winner's token still works", async () => {
+    const { client, secret, first } = await mcpSetup();
+    const results = await Promise.all([refresh(client, secret, first.refresh_token!), refresh(client, secret, first.refresh_token!)]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 400]);
+    const loser = results.find((r) => r.status === 400)!;
+    expect(loser.body.error).toBe("invalid_grant"); expect(loser.body.refresh_token).toBeUndefined();
+    const winner = results.find((r) => r.status === 200)!;
+    expect((await refresh(client, secret, winner.body.refresh_token!)).status).toBe(200);
+  });
+  it("a retry within the window is refused without revoking the chain", async () => {
+    const { client, secret, first } = await mcpSetup();
+    const second = await refresh(client, secret, first.refresh_token!);
+    await env.DB.prepare("UPDATE refresh_tokens SET used_at = used_at - ? WHERE used_at IS NOT NULL").bind(REFRESH_REUSE_GRACE_S - 2).run();
+    expect((await refresh(client, secret, first.refresh_token!)).body.error).toBe("invalid_grant");
+    expect((await refresh(client, secret, second.body.refresh_token!)).status).toBe(200);
   });
 });
