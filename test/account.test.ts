@@ -63,6 +63,14 @@ it("account page escapes the passkey name and ignores unknown notices", async ()
   expect(body).not.toContain("<script>");
   expect(body).not.toContain("<b>hi</b>");
 });
+it("notice keys that only exist on Object.prototype are ignored, not a 500", async () => {
+  const u = await seedUser(); const b = new TestBrowser(); await enroll(b, u);
+  for (const key of ["constructor", "__proto__", "toString", "hasOwnProperty"]) {
+    const r = await b.get(`/account?notice=${key}`);
+    expect(r.status, key).toBe(200);
+    expect(await r.text(), key).not.toContain("undefined");
+  }
+});
 it("removing a passkey signs out the user's other sessions, keeps this one", async () => {
   const u = await seedUser(); const b = new TestBrowser(); await enroll(b, u); await enroll(new TestBrowser(), u);
   const other = new TestBrowser(); const otherSid = await signIn(other, u);

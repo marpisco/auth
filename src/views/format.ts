@@ -12,6 +12,6 @@ export type NoticeMap = Record<string, { kind: "info" | "error" | "success"; tex
 /** The notice for `?notice=<key>`; only fixed messages, the query value is never echoed. */
 export function noticeFromQuery(c: Ctx, messages: NoticeMap): string {
   const key = c.url.searchParams.get("notice");
-  const m = key ? messages[key] : undefined;
+  const m = key && Object.hasOwn(messages, key) ? messages[key] : undefined;
   return m ? notice({ kind: m.kind, html: `<p>${escapeHtml(m.text)}</p>` }) : "";
 }
