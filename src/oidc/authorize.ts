@@ -125,6 +125,7 @@ async function authorize(c: Ctx): Promise<Response> {
     codeChallenge: check.codeChallenge,
     // Sessions are only created by signing in, so the session's age is the authentication's age.
     authTime: session.createdAt,
+    sessionId: session.id,
   });
   return back(check.redirectUri, { code, state: check.state, iss: c.env.ISSUER });
 }

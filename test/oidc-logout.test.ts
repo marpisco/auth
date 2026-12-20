@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
+import { COOKIES } from "../src/config";
 import { signJwt } from "../src/oidc/keys";
 import { nowS } from "../src/lib/time";
 import { TestBrowser } from "./helpers/browser";
@@ -72,9 +73,33 @@ it("hint for another user does not end this session without confirmation", async
   expect(r.status).toBe(200); expect(await r.text()).toContain("sign out of auth?");
   expect(await sessionExists(sid2)).toBe(true);
 });
-it("expired hint is still accepted for logout", async () => {
+it("hint from an earlier session of the same user → confirmation page, current session kept", async () => {
+  const { u, idToken } = await signedIn();
+  const b2 = new TestBrowser(); const sid2 = await signIn(b2, u);
+  const r = await b2.get(logoutUrl({ id_token_hint: idToken, post_logout_redirect_uri: "https://ss.nvld.dev/" }));
+  expect(r.status).toBe(200); expect(await r.text()).toContain("sign out of auth?");
+  expect(await sessionExists(sid2)).toBe(true);
+});
+it("hint without a sid claim → confirmation page, session kept", async () => {
   const { b, u, sid } = await signedIn();
-  const hint = await signJwt(env, { iss: env.ISSUER, aud: "ss", sub: u.id, iat: nowS() - 7200, exp: nowS() - 3600 }, "JWT");
+  const hint = await signJwt(env, { iss: env.ISSUER, aud: "ss", sub: u.id, iat: nowS(), exp: nowS() + 3600 }, "JWT");
+  const r = await b.get(logoutUrl({ id_token_hint: hint, post_logout_redirect_uri: "https://ss.nvld.dev/" }));
+  expect(r.status).toBe(200); expect(await r.text()).toContain("sign out of auth?");
+  expect(await sessionExists(sid)).toBe(true);
+});
+it("ID token sid is not the session id or the session cookie", async () => {
+  const { b, sid, idToken } = await signedIn();
+  const claims = JSON.parse(atob(idToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+  expect(typeof claims.sid).toBe("string");
+  expect(claims.sid).not.toBe(sid);
+  const cookie = b.cookie(COOKIES.session)!;
+  expect(cookie).toBeTruthy();
+  expect(claims.sid).not.toBe(cookie); expect(claims.sid).not.toContain(cookie);
+});
+it("expired hint from the current session is still accepted for logout", async () => {
+  const { b, sid, idToken } = await signedIn();
+  const claims = JSON.parse(atob(idToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+  const hint = await signJwt(env, { ...claims, iat: nowS() - 7200, exp: nowS() - 3600 }, "JWT");
   const r = await b.get(logoutUrl({ id_token_hint: hint, post_logout_redirect_uri: "https://ss.nvld.dev/" }));
   expect(r.status).toBe(302); expect(r.headers.get("location")).toBe("https://ss.nvld.dev/");
   expect(await sessionExists(sid)).toBe(false);

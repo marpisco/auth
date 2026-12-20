@@ -126,7 +126,8 @@ bun run typecheck
 | Prompt | `prompt=none` never shows a page: no session or a stale one → `login_required`, user outside the group → `access_denied`; `prompt=login` and `max_age` (seconds, `0` = always) ask to sign in again |
 | Client auth | `client_secret_basic`, `client_secret_post` |
 | Scopes | `openid email profile groups` |
-| ID token | ES256 with `kid`; `sub`, `auth_time`, `email`, `email_verified`, `name`, `groups`; 1 h, no refresh tokens |
+| ID token | ES256 with `kid`; `sub`, `auth_time`, `email`, `email_verified`, `name`, `groups`, `sid` (an opaque hash of the session it was issued in); 1 h, no refresh tokens |
+| Logout | `/oauth2/logout` signs out at once only when `id_token_hint` carries the current session's `sid`; any other hint (older token, another session, none) gets a confirmation page first. `post_logout_redirect_uri` must be registered on the client |
 
 Clients (redirect URIs, allowed group, secret) are managed on `/admin/clients`. A user outside the client's group is
 refused at `/oauth2/authorize`.

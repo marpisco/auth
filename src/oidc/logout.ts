@@ -7,25 +7,28 @@ import { clearCookie } from "../lib/cookies";
 import { html, redirect } from "../lib/http";
 import type { Ctx, Route } from "../lib/router";
 import { csrfField, errorPage, layout } from "../views/layout";
+import { sessionSid } from "./claims";
 import { verifyOwnJwt } from "./keys";
 
 const FIELDS = ["id_token_hint", "post_logout_redirect_uri", "state", "client_id"] as const;
 
-type Resolved = { ok: false; message: string } | { ok: true; target: string | null; hintSub: string | null };
+type Resolved = { ok: false; message: string } | { ok: true; target: string | null; hintSub: string | null; hintSid: string | null };
 
 async function resolve(c: Ctx, p: URLSearchParams): Promise<Resolved> {
   let clientId = p.get("client_id") || null;
   let hintSub: string | null = null;
+  let hintSid: string | null = null;
   const hint = p.get("id_token_hint");
   if (hint) {
     const payload = await verifyOwnJwt(c.env, hint, { typ: "JWT", ignoreExpiry: true });
     if (!payload) return { ok: false, message: "the sign-out request from the app isn't valid." };
     hintSub = payload.sub ?? null;
+    hintSid = typeof payload.sid === "string" ? payload.sid : null;
     const aud = Array.isArray(payload.aud) ? payload.aud[0] : payload.aud;
     clientId = aud ?? clientId;
   }
   const uri = p.get("post_logout_redirect_uri");
-  if (!uri) return { ok: true, target: null, hintSub };
+  if (!uri) return { ok: true, target: null, hintSub, hintSid };
   const client = clientId ? await getClient(c.env.DB, clientId) : null;
   if (!client || !client.postLogoutRedirectUris.includes(uri)) {
     return { ok: false, message: "this app's sign-out return address isn't registered." };
@@ -33,7 +36,7 @@ async function resolve(c: Ctx, p: URLSearchParams): Promise<Resolved> {
   const target = new URL(uri);
   const state = p.get("state");
   if (state) target.searchParams.set("state", state);
-  return { ok: true, target: target.toString(), hintSub };
+  return { ok: true, target: target.toString(), hintSub, hintSid };
 }
 
 function signedOutPage(c: Ctx): Response {
@@ -54,7 +57,11 @@ async function logoutGet(c: Ctx): Promise<Response> {
   const r = await resolve(c, p);
   if (!r.ok) return errorPage(c, 400, "can't sign out", r.message);
   if (!c.session) return r.target ? redirect(r.target, 302) : signedOutPage(c);
-  if (r.hintSub !== null && r.hintSub === c.session.userId) return endSession(c, r.target, 302);
+  // Only a hint issued in this very session signs out without asking; an old token (or another session's) could
+  // otherwise be replayed by whoever holds it to force a sign-out.
+  if (r.hintSub === c.session.userId && r.hintSid !== null && r.hintSid === (await sessionSid(c.session.id))) {
+    return endSession(c, r.target, 302);
+  }
 
   const hidden = FIELDS.map((k) => p.get(k))
     .map((v, i) => (v ? `<input type="hidden" name="${FIELDS[i]}" value="${escapeHtml(v)}">` : ""))
