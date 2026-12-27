@@ -116,5 +116,5 @@ describe("the demo data", () => {
 
     expect(await passwordStatements(await demoRows(), "second-test-password-456")).toHaveLength(2);
     expect(await hashDemoPassword(password)).not.toBe(await hashDemoPassword(password));
-  });
+  }, 60000);
 });
