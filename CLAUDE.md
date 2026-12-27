@@ -34,7 +34,10 @@ Worker (TypeScript, Bun) with D1. See `README.md` for operations, OIDC and the a
 - Deploys: pushing to `main` deploys production through Cloudflare Workers Builds, whose deploy command must target
   `--env production` (`bunx wrangler d1 migrations apply DB --remote --env production && bunx wrangler deploy --env production`).
   Run typecheck, tests and both dry runs first. There is no deploy workflow in GitHub Actions on purpose.
-- Previews: a branch answers at `<branch>.auth-preview.marcopisco.com`, published with
+- Previews: `<branch>-auth.nvld.workers.dev`. Workers Builds builds every pushed branch and comments the link on
+  the pull request. Its preview commands, kept in the Cloudflare settings, skip forks and Dependabot, and
+  `SKIP_DEPENDENCY_INSTALL=1` there stops their code from running first: keep both, since builds hold a token that can
+  change production. Published with
   `bunx wrangler d1 migrations apply DB --remote --env preview && bunx wrangler preview --env production`. Test data only:
   D1 `auth-preview` and its own signing key, set with
   `wrangler preview base-config secret put SIGNING_KEY --env production`. A new binding must be added to `previews` too;
