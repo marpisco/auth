@@ -1,6 +1,6 @@
 import { escapeHtml, notice } from "@marpisco/design";
 import { SCOPES } from "../config";
-import { getClient, type Client } from "../db/clients";
+import { getClient, type Client, matchesRedirectUri } from "../db/clients";
 import { createAuthCode } from "../db/codes";
 import { getGroup } from "../db/groups";
 import { canUseApp, MCP_SCOPE } from "./access";
@@ -48,7 +48,7 @@ export async function checkAuthorizeRequest(db: D1Database, q: URLSearchParams):
   const client = clientId ? await getClient(db, clientId) : null;
   if (!client) return page("unknown app. the link that sent you here is wrong.");
   const redirectUri = q.get("redirect_uri") ?? "";
-  if (!client.redirectUris.includes(redirectUri)) return page("this app's return address isn't registered.");
+  if (!matchesRedirectUri(client.redirectUris, redirectUri)) return page("this app's return address isn't registered.");
 
   const state = q.get("state") || undefined;
   const fail = (error: string, withState = true): AuthorizeCheck => ({ kind: "redirect", redirectUri, error, state: withState ? state : undefined });

@@ -1,6 +1,6 @@
 import { button, escapeHtml, linkButton } from "@marpisco/design";
 import { COOKIES } from "../config";
-import { getClient } from "../db/clients";
+import { getClient, matchesRedirectUri } from "../db/clients";
 import { deleteSession } from "../db/sessions";
 import { readForm } from "../lib/body";
 import { clearCookie } from "../lib/cookies";
@@ -30,7 +30,7 @@ async function resolve(c: Ctx, p: URLSearchParams): Promise<Resolved> {
   const uri = p.get("post_logout_redirect_uri");
   if (!uri) return { ok: true, target: null, hintSub, hintSid };
   const client = clientId ? await getClient(c.env.DB, clientId) : null;
-  if (!client || !client.postLogoutRedirectUris.includes(uri)) {
+  if (!client || !matchesRedirectUri(client.postLogoutRedirectUris, uri)) {
     return { ok: false, message: "this app's sign-out return address isn't registered." };
   }
   const target = new URL(uri);

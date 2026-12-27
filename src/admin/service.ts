@@ -249,7 +249,7 @@ function clientError(err: unknown): never {
       {
         "invalid-client": "client_id uses a-z, 0-9 and -, 2 to 32 characters",
         "invalid-name": "name is required, up to 100 characters",
-        "invalid-redirect": "redirect URIs must be absolute https URLs (http only on localhost), without # or user:password@",
+        "invalid-redirect": "redirect URIs must be absolute https URLs (http only on localhost), without # or user:password@; one * may stand for part of the first host label when three labels follow (not for MCP apps)",
         "invalid-group": "group_id must be an existing group",
         "invalid-launch": "launch_url must be an absolute https URL (http only on localhost)",
         "invalid-logo": "logo must be a data: URL of a PNG, SVG or WebP up to 64 KB",
