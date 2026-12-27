@@ -34,6 +34,11 @@ Worker (TypeScript, Bun) with D1. See `README.md` for operations, OIDC and the a
 - Deploys: pushing to `main` deploys production through Cloudflare Workers Builds, whose deploy command must target
   `--env production` (`bunx wrangler d1 migrations apply DB --remote --env production && bunx wrangler deploy --env production`).
   Run typecheck, tests and both dry runs first. There is no deploy workflow in GitHub Actions on purpose.
+- Previews: a branch answers at `<branch>.auth-preview.marcopisco.com`, published with
+  `bunx wrangler d1 migrations apply DB --remote --env preview && bunx wrangler preview --env production`. Test data only:
+  D1 `auth-preview` and its own signing key, set with
+  `wrangler preview base-config secret put SIGNING_KEY --env production`. A new binding must be added to `previews` too;
+  `env.preview` is only for migrations and operator scripts (`--env preview`), never deployed.
 - `argon2-wasm-edge` is pinned to an exact version on purpose (security review). Do not use a range.
 - Never log URLs that contain `/setup/<token>`; `invocation_logs` and traces stay off in `wrangler.jsonc`.
 - Secrets live in Cloudflare (`SIGNING_KEY`) or the git-ignored `.dev.vars`. Never commit them.

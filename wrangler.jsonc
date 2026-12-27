@@ -42,7 +42,11 @@
     "production": {
       "name": "auth",
       "workers_dev": false,
-      "routes": [{ "pattern": "auth.marcopisco.com", "custom_domain": true }],
+      // the second domain serves branch previews only, never production
+      "routes": [
+        { "pattern": "auth.marcopisco.com", "custom_domain": true },
+        { "pattern": "auth-preview.marcopisco.com", "custom_domain": true, "enabled": false, "previews_enabled": true }
+      ],
       "d1_databases": [
         { "binding": "DB", "database_name": "auth", "database_id": "d0152db7-3369-4d35-b09a-dd52a403c449", "migrations_dir": "migrations" }
       ],
@@ -56,7 +60,32 @@
       "ratelimits": [
         { "name": "SIGNIN_IP_LIMITER", "namespace_id": "2001", "simple": { "limit": 5, "period": 60 } },
         { "name": "SIGNIN_ACCOUNT_LIMITER", "namespace_id": "2002", "simple": { "limit": 20, "period": 60 } }
-      ]
+      ],
+      // What `wrangler preview` binds instead of the above: test data only, so previews never touch production data.
+      "previews": {
+        "d1_databases": [
+          { "binding": "DB", "database_name": "auth-preview", "database_id": "2ae50380-ec62-464b-a5fe-678ee3c426ed", "migrations_dir": "migrations" }
+        ],
+        "vars": { "ISSUER": "", "RP_ID": "", "SITE_NAME": "", "ADMIN_CONTACT": "" },
+        "ratelimits": [
+          { "name": "SIGNIN_IP_LIMITER", "namespace_id": "2101", "simple": { "limit": 5, "period": 60 } },
+          { "name": "SIGNIN_ACCOUNT_LIMITER", "namespace_id": "2102", "simple": { "limit": 20, "period": 60 } }
+        ],
+        "limits": { "cpu_ms": 1000 },
+        // previews must not log setup tokens either
+        "observability": {
+          "enabled": true,
+          "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false },
+          "traces": { "enabled": false }
+        }
+      }
+    },
+    // Only for migrations and operator scripts against the previews database. Never deployed.
+    "preview": {
+      "d1_databases": [
+        { "binding": "DB", "database_name": "auth-preview", "database_id": "2ae50380-ec62-464b-a5fe-678ee3c426ed", "migrations_dir": "migrations" }
+      ],
+      "vars": { "ISSUER": "", "RP_ID": "", "SITE_NAME": "", "ADMIN_CONTACT": "" }
     }
   }
 }
