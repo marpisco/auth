@@ -1,0 +1,47 @@
+# Publishes a pull request on its preview domain, but only after someone approves it: the `preview` environment has a
+# required reviewer and holds the Cloudflare token, so nothing here runs or sees the token before that. Every push
+# needs a new approval. Production is deployed by Cloudflare Workers Builds, not here.
+name: Preview
+on:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  preview:
+    # forks and Dependabot never get the token, so there would be nothing to approve
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: preview
+      url: ${{ steps.publish.outputs.url }}
+    steps:
+      - name: Check the token
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::Add a required reviewer, then CLOUDFLARE_API_TOKEN, to the preview environment"
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run design:copy
+      - name: Publish the preview
+        id: publish
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: f564c7f9b0779645a95fdb03ed463a65
+        run: |
+          bunx wrangler d1 migrations apply DB --remote --env preview
+          bunx wrangler preview --env production --json > "$RUNNER_TEMP/preview.json" || { cat "$RUNNER_TEMP/preview.json"; exit 1; }
+          url=$(sed -n '/^{/,$p' "$RUNNER_TEMP/preview.json" | jq -r '.preview_urls[0] // empty')
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Preview: $url" >> "$GITHUB_STEP_SUMMARY"
