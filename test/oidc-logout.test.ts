@@ -109,3 +109,10 @@ it("no session → straight to the target", async () => {
   const r = await new TestBrowser().get(logoutUrl({ id_token_hint: idToken, post_logout_redirect_uri: "https://ss.nvld.dev/", state: "s" }));
   expect(r.status).toBe(302); expect(r.headers.get("location")).toBe("https://ss.nvld.dev/?state=s");
 });
+
+it("a wildcard sign-out return address matches one host label only", async () => {
+  const { client } = await seedClient({ id: "wild", postLogoutRedirectUris: ["https://*-ss.nvld.workers.dev/"] });
+  const get = (uri: string) => new TestBrowser().get(logoutUrl({ client_id: client.id, post_logout_redirect_uri: uri }));
+  expect((await get("https://a62bdbce-ss.nvld.workers.dev/")).headers.get("location")).toBe("https://a62bdbce-ss.nvld.workers.dev/");
+  expect((await get("https://evil.example/-ss.nvld.workers.dev/")).status).toBe(400);
+});

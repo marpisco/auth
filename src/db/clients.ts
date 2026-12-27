@@ -81,8 +81,25 @@ function toClient(r: ClientRow): Client {
   };
 }
 
-/** Absolute https URL (or http on localhost / 127.0.0.1), no fragment, no userinfo. */
+/**
+ * A `*` for part of the first host label, for previews whose address changes with every build. At least three labels
+ * must follow it, so a shared suffix such as workers.dev, where anyone can get a name, never matches.
+ */
+const WILDCARD_URI = /^https:\/\/[a-z0-9-]*\*[a-z0-9-]*(?:\.[a-z0-9-]+){3,}\/[^*]*$/;
+
+/** Whether `uri` is registered: an exact match, or a wildcard entry with letters, digits and hyphens in place of `*`. */
+export function matchesRedirectUri(registered: string[], uri: string): boolean {
+  return registered.some((entry) => {
+    if (!entry.includes("*")) return entry === uri;
+    if (!WILDCARD_URI.test(entry)) return false;
+    const [start, end] = entry.split("*") as [string, string];
+    return uri.startsWith(start) && uri.endsWith(end) && /^[a-z0-9-]{1,63}$/.test(uri.slice(start.length, uri.length - end.length));
+  });
+}
+
+/** Absolute https URL (or http on localhost / 127.0.0.1), no fragment, no userinfo. A `*` only as in WILDCARD_URI. */
 export function validateRedirectUri(uri: string): boolean {
+  if (uri.includes("*") && !WILDCARD_URI.test(uri)) return false;
   let url: URL;
   try {
     url = new URL(uri);
@@ -98,7 +115,9 @@ function validate(input: Omit<ClientInput, "id">): void {
   if (!input.name.trim() || input.name.length > 100) throw new InvalidClientError("invalid-name");
   if (input.redirectUris.length === 0 || !input.redirectUris.every(validateRedirectUri)) throw new InvalidClientError("invalid-redirect");
   if (!input.postLogoutRedirectUris.every(validateRedirectUri)) throw new InvalidClientError("invalid-redirect");
-  if (input.launchUrl && !validateRedirectUri(input.launchUrl)) throw new InvalidClientError("invalid-launch");
+  // an MCP grant reaches the admin tools, so its return address is always exact
+  if (input.mcp && input.redirectUris.some((u) => u.includes("*"))) throw new InvalidClientError("invalid-redirect");
+  if (input.launchUrl && (input.launchUrl.includes("*") || !validateRedirectUri(input.launchUrl))) throw new InvalidClientError("invalid-launch");
   if (input.logo && !validLogoDataUrl(input.logo)) throw new InvalidClientError("invalid-logo");
 }
 

@@ -134,7 +134,9 @@ bun run typecheck
 | ID token | ES256 with `kid`; `sub`, `auth_time`, `email`, `email_verified`, `name`, `groups`, `sid` (an opaque hash of the session it was issued in); 1 h, no refresh tokens |
 | Logout | `/oauth2/logout` signs out at once only when `id_token_hint` carries the current session's `sid`; any other hint (older token, another session, none) gets a confirmation page first. `post_logout_redirect_uri` must be registered on the client |
 
-Clients (redirect URIs, allowed group, secret) are managed on `/admin/clients`. A user outside the client's group is
+Clients (redirect URIs, allowed group, secret) are managed on `/admin/clients`. Redirect URIs match exactly, except that one
+`*` may stand for part of the first host label (letters, digits and hyphens), for previews whose address changes:
+`https://*-app.<account>.workers.dev/auth/callback`. At least three labels must follow it, and MCP apps cannot use it. A user outside the client's group is
 refused at `/oauth2/authorize`.
 
 ## Admin API and MCP

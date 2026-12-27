@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 import { hashToken } from "../src/lib/tokens";
 import { TestBrowser } from "./helpers/browser";
-import { authorizeUrl, newPkce } from "./helpers/oidc";
+import { authorizeUrl, exchange, newPkce } from "./helpers/oidc";
 import { seedClient, seedUser, signIn } from "./helpers/seed";
 
 async function member() {
@@ -220,4 +220,19 @@ it("the code carries the session's sign-in time as auth_time", async () => {
   const created = await env.DB.prepare("SELECT created_at FROM sessions WHERE id = ?").bind(sid).first<number>("created_at");
   const loc = new URL((await b.get(authorizeUrl(client, { challenge: (await newPkce()).challenge, extra: { max_age: "300" } }))).headers.get("location")!);
   expect(await env.DB.prepare("SELECT auth_time FROM auth_codes WHERE code_hash = ?").bind(await hashToken(loc.searchParams.get("code")!)).first("auth_time")).toBe(created);
+});
+
+it("a wildcard redirect URI returns the code to the exact address that asked, and the token call must repeat it", async () => {
+  const { client, secret } = await seedClient({ redirectUris: ["https://*-ss.nvld.workers.dev/auth/callback"] });
+  const b = new TestBrowser(); const user = await seedUser({}); await signIn(b, user);
+  await env.DB.prepare("INSERT INTO memberships (user_id, group_id, created_at) VALUES (?, ?, 0)").bind(user.id, client.allowedGroupId).run();
+  const pkce = await newPkce(); const redirectUri = "https://a62bdbce-ss.nvld.workers.dev/auth/callback";
+  const code = async () => new URL((await b.get(authorizeUrl(client, { challenge: pkce.challenge, redirectUri }))).headers.get("location")!);
+  const back = await code();
+  expect(back.origin + back.pathname).toBe(redirectUri);
+  const token = (c: URL, uri: string) => exchange({ code: c.searchParams.get("code")!, client, secret, verifier: pkce.verifier, redirectUri: uri });
+  expect((await token(back, redirectUri)).status).toBe(200);
+  expect((await token(await code(), "https://other-ss.nvld.workers.dev/auth/callback")).status).toBe(400);
+  const evil = await b.get(authorizeUrl(client, { challenge: pkce.challenge, redirectUri: "https://evil.example/-ss.nvld.workers.dev/auth/callback" }));
+  expect(evil.status).toBe(400); expect(evil.headers.get("location")).toBeNull();
 });

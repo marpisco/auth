@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
-import { createClient, getClient, InvalidClientError, validateRedirectUri, verifyClientSecret } from "../src/db/clients";
+import { createClient, getClient, InvalidClientError, validateRedirectUri, matchesRedirectUri, verifyClientSecret } from "../src/db/clients";
 import { createGroup } from "../src/db/groups";
 import { hashToken } from "../src/lib/tokens";
 import { TestBrowser } from "./helpers/browser";
@@ -92,4 +92,28 @@ it.each(BAD_BODIES)("update with a %s body → validation notice, client unchang
   expect(r.status).toBe(303);
   expect(r.headers.get("location")).toMatch(new RegExp(`^/admin/clients/${client.id}\\?notice=invalid-`));
   expect(await getClient(env.DB, client.id)).toEqual(client);
+});
+
+const WILD = "https://*-ss.nvld.workers.dev/auth/callback";
+it.each([WILD, "https://pr-*.apps.example.com/cb", "https://*.nvld.workers.dev/"])("wildcard redirect URI %s is allowed", (u) => expect(validateRedirectUri(u)).toBe(true));
+it.each([
+  "https://*/cb", "https://*.dev/cb", "https://*.workers.dev/cb", "https://*-ss.workers.dev/cb", "http://*-ss.nvld.workers.dev/cb", "https://a.*.nvld.workers.dev/cb",
+  "https://*-*.nvld.workers.dev/cb", "https://x@*-ss.nvld.workers.dev/cb", "https://*-ss.nvld.workers.dev:8443/cb", "https://*-ss.nvld.workers.dev/*", "https://ss.nvld.dev/*", "http://localhost/*",
+])("wildcard redirect URI %s is refused", (u) => expect(validateRedirectUri(u)).toBe(false));
+it("a wildcard stands for part of one host label and nothing else", () => {
+  for (const u of ["https://a62bdbce-ss.nvld.workers.dev/auth/callback", "https://claude-preview-test-ss.nvld.workers.dev/auth/callback"]) expect(matchesRedirectUri([WILD], u), u).toBe(true);
+  for (const u of [
+    WILD, "https://-ss.nvld.workers.dev/auth/callback", "https://ss.nvld.workers.dev/auth/callback", "https://evil.example/-ss.nvld.workers.dev/auth/callback",
+    "https://evil.example?-ss.nvld.workers.dev/auth/callback", "https://evil.example#-ss.nvld.workers.dev/auth/callback", "https://u:p@x-ss.nvld.workers.dev/auth/callback",
+    "https://a.b-ss.nvld.workers.dev/auth/callback", "https://x-ss.nvld.workers.dev.evil.example/auth/callback", "https://x-ss.nvld.workers.dev/auth/callback/", "https://x-ss.nvld.workers.dev/auth/callback?x=1",
+    "http://x-ss.nvld.workers.dev/auth/callback", "https://x-auth.nvld.workers.dev/auth/callback", "https://evil%2eexample-ss.nvld.workers.dev/auth/callback", "https://evil.example\\-ss.nvld.workers.dev/auth/callback", "https://x\n-ss.nvld.workers.dev/auth/callback",
+  ]) expect(matchesRedirectUri([WILD], u), u).toBe(false);
+  expect(matchesRedirectUri(["https://ss.nvld.dev/cb"], "https://ss.nvld.dev/cb")).toBe(true);
+});
+it("wildcards are refused for launch URLs and for MCP apps, which reach the admin tools", async () => {
+  const g = await createGroup(env.DB, { name: "wild" });
+  const base = { id: "wild", name: "x", redirectUris: [WILD], postLogoutRedirectUris: [], allowedGroupId: g.id };
+  await expect(createClient(env.DB, { ...base, mcp: true })).rejects.toMatchObject({ key: "invalid-redirect" });
+  await expect(createClient(env.DB, { ...base, launchUrl: "https://*-ss.nvld.workers.dev/" })).rejects.toMatchObject({ key: "invalid-launch" });
+  await expect(createClient(env.DB, base)).resolves.toBeTruthy();
 });

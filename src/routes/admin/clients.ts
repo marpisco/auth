@@ -15,7 +15,7 @@ import { csrfField, errorPage, postButton } from "../../views/layout";
 const NOTICES: NoticeMap = {
   "invalid-client": { kind: "error", text: "client ids use a-z, 0-9 and -, 2 to 32 characters." },
   "invalid-name": { kind: "error", text: "enter a name, up to 100 characters." },
-  "invalid-redirect": { kind: "error", text: "every redirect uri must be an absolute https url (http only on localhost), without # or user:password@. at least one return address is needed." },
+  "invalid-redirect": { kind: "error", text: "every redirect uri must be an absolute https url (http only on localhost), without # or user:password@. one * may stand for part of the first host label when three labels follow (not for mcp apps). at least one return address is needed." },
   "invalid-group": { kind: "error", text: "pick an existing group." },
   "duplicate-client": { kind: "error", text: "a client with that id already exists." },
   "invalid-launch": { kind: "error", text: "the launch url must be an absolute https url (http only on localhost)." },
@@ -62,7 +62,7 @@ async function clientForm(c: Ctx, action: string, client: Client | null): Promis
   return (
     `<form method="post" action="${escapeHtml(action)}" enctype="multipart/form-data">${csrfField(c.csrf)}${id}` +
     field({ label: "name", name: "name", value: client?.name, required: true, autocomplete: "off" }) +
-    textareaField({ label: "redirect uris", name: "redirect_uris", value: client?.redirectUris.join("\n"), hint: "one per line, exact match" }) +
+    textareaField({ label: "redirect uris", name: "redirect_uris", value: client?.redirectUris.join("\n"), hint: "one per line, exact match; * for part of the first host label, as in https://*-app.me.workers.dev/cb" }) +
     textareaField({ label: "post-logout redirect uris", name: "post_logout_redirect_uris", value: client?.postLogoutRedirectUris.join("\n"), hint: "one per line, optional" }) +
     checkboxField({ label: "open to everyone (any active user)", name: "everyone", checked: client?.everyone }) +
     // Hidden while "everyone" is ticked (CSS :has); still sent, since the app keeps a group internally.
