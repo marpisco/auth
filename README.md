@@ -105,6 +105,9 @@ bun run dev                                      # http://localhost:18788
 password `correct horse battery staple` (password sign-in is opt-in per user, allowed by an admin). Passkeys work on
 `localhost`: with the vars empty, the issuer is `http://localhost:18788` and `RP_ID` is `localhost`.
 
+`bun run seed:preview` fills the previews database (`env.preview`) with demo data for branch previews; with `--local`
+it fills the local copy, and `--dry-run` only lists what it would add.
+
 ## Tests
 
 ```

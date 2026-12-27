@@ -38,7 +38,9 @@ Worker (TypeScript, Bun) with D1. See `README.md` for operations, OIDC and the a
   the pull request. Its preview commands, kept in the Cloudflare settings, skip forks and Dependabot, and
   `SKIP_DEPENDENCY_INSTALL=1` there stops their code from running first: keep both, since builds hold a token that can
   change production. Published with
-  `bunx wrangler d1 migrations apply DB --remote --env preview && bunx wrangler preview --env production`. Test data only:
+  `bunx wrangler d1 migrations apply DB --remote --env preview && bun run seed:preview && bunx wrangler preview --env production`.
+  `seed:preview` adds demo data and only ever writes to the previews database; `demo-admin` and `demo-user` sign in with
+  the secret build variable `PREVIEW_PASSWORD` (16 to 128 characters; unset: they get no password). Test data only:
   D1 `auth-preview` and its own signing key, set with
   `wrangler preview base-config secret put SIGNING_KEY --env production`. A new binding must be added to `previews` too;
   `env.preview` is only for migrations and operator scripts (`--env preview`), never deployed.
