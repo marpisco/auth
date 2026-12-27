@@ -10,9 +10,9 @@ it("invocation logs and traces are off (both record request URLs with setup toke
   expect(config.observability.logs).toMatchObject({ enabled: true, invocation_logs: false });
   expect(config.observability.traces.enabled).toBe(false);
 });
-it("no preview URLs, cpu limit set", () => {
+it("preview URLs only for the live instance's branch previews, cpu limit set", () => {
   expect(config.preview_urls).toBe(false);
-  expect(production.preview_urls).toBeUndefined(); // inherited: false
+  expect(production.preview_urls).toBe(true);
   expect(config.limits.cpu_ms).toBeGreaterThan(0);
 });
 
@@ -28,7 +28,6 @@ it("production: Worker `auth` on its custom domain, live D1, its own vars and th
   expect(production.workers_dev).toBe(false);
   expect(production.routes).toEqual([
     { pattern: "auth.marcopisco.com", custom_domain: true },
-    { pattern: "auth-preview.marcopisco.com", custom_domain: true, enabled: false, previews_enabled: true },
   ]);
   expect(production.d1_databases).toEqual([
     { binding: "DB", database_name: "auth", database_id: "d0152db7-3369-4d35-b09a-dd52a403c449", migrations_dir: "migrations" },

@@ -42,11 +42,9 @@
     "production": {
       "name": "auth",
       "workers_dev": false,
-      // the second domain serves branch previews only, never production
-      "routes": [
-        { "pattern": "auth.marcopisco.com", "custom_domain": true },
-        { "pattern": "auth-preview.marcopisco.com", "custom_domain": true, "enabled": false, "previews_enabled": true }
-      ],
+      // branch previews on *.workers.dev: each is its own issuer, with the test data in "previews"
+      "preview_urls": true,
+      "routes": [{ "pattern": "auth.marcopisco.com", "custom_domain": true }],
       "d1_databases": [
         { "binding": "DB", "database_name": "auth", "database_id": "d0152db7-3369-4d35-b09a-dd52a403c449", "migrations_dir": "migrations" }
       ],
